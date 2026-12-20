@@ -3,12 +3,9 @@
 
 # PiliPlus (Patched Edition)
 
+This repository is a custom patched edition of [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus), adding custom framed aspect ratio with pinch-to-zoom memory, per-video aspect ratio toggle, full-screen cutout avoidance, and route transition, skeleton, scroll list, and card rendering optimizations.
 
-
-A custom patched edition of [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus), an open-source Bilibili client built with Flutter.
-This fork includes custom framed aspect ratio with pinch-to-zoom memory, per-video aspect ratio toggle, full-screen cutout avoidance, performance optimizations, and critical stability fixes.
-
-For technical implementation details, commit history, and patch documentation, see **[PATCHES.md](PATCHES.md)**.
+For technical details, commit history, and patch notes, see [PATCHES.md](PATCHES.md).
 
 </div>
 
@@ -16,4 +13,4 @@ For technical implementation details, commit history, and patch documentation, s
 
 ## License
 
-This project is licensed under the [GPL-3.0 License](LICENSE).
+[GPL-3.0 License](LICENSE)
