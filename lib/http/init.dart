@@ -404,7 +404,11 @@ Object? _decodeAndParseIsolate(
     _ => args.$1,
   };
   if (args.$3) {
-    return _fusedUtf8Json.convert(decompressed);
+    try {
+      return _fusedUtf8Json.convert(decompressed);
+    } catch (_) {
+      return utf8.decode(decompressed, allowMalformed: true);
+    }
   }
   return utf8.decode(decompressed, allowMalformed: true);
 }

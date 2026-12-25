@@ -293,11 +293,12 @@ class MainController extends GetxController
     feedBack();
 
     final currentNav = navigationBars[value];
-    if (value != selectedIndex.value) {
+    final prevIndex = selectedIndex.value;
+    if (value != prevIndex) {
       selectedIndex.value = value;
       if (mainTabBarView) {
         // [PATCH PERF-25] 跨多 Tab 跳转时直接切换，避免 animateTo 扫过中间 Tab 触发无谓挂载与请求
-        if ((value - selectedIndex.value).abs() > 1) {
+        if ((value - prevIndex).abs() > 1) {
           controller.index = value;
         } else {
           controller.animateTo(value);

@@ -22,7 +22,7 @@ import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart' show TapGestureRecognizer, HitTestTarget;
 import 'package:flutter/rendering.dart'
-    show BoxHitTestResult, OpacityLayer, HitTestEntry;
+    show BoxHitTestResult, OpacityLayer, HitTestEntry, LayerHandle;
 import 'package:flutter/widgets.dart';
 import 'package:piliplus_share/video_box_constraints.dart';
 
@@ -189,20 +189,25 @@ class _RenderPlayerOverlayLayout extends RenderBox
     doPaint(action);
   }
 
+  // [PATCH PERF-25/BUG-23] 使用 LayerHandle 复用 OpacityLayer（非 repaintBoundary 禁止直接写 RenderObject.layer）
+  final LayerHandle<OpacityLayer> _opacityLayer = LayerHandle<OpacityLayer>();
+
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (_invisible) return;
+    if (_invisible) {
+      _opacityLayer.layer = null;
+      return;
+    }
 
     if (_scrollRatio > 0) {
-      // [PATCH PERF-25] 补齐 layer = 赋值以复用 OpacityLayer，避免折叠播放器期间每帧新建合成层
-      layer = context.pushOpacity(
+      _opacityLayer.layer = context.pushOpacity(
         offset,
         (_scrollRatio * 255.0).round().clamp(0, 255),
         _onPaint,
-        oldLayer: layer as OpacityLayer?,
+        oldLayer: _opacityLayer.layer,
       );
     } else {
-      layer = null;
+      _opacityLayer.layer = null;
       _onPaint(context, offset);
     }
   }
@@ -211,6 +216,7 @@ class _RenderPlayerOverlayLayout extends RenderBox
 
   @override
   void dispose() {
+    _opacityLayer.layer = null;
     _tapGestureRecognizer
       ..onTap = null
       ..dispose();

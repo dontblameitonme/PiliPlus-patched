@@ -2067,56 +2067,57 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   Widget get _videoWidget {
-    return Container(
-      clipBehavior: .none,
-      width: maxWidth,
-      height: maxHeight,
-      color: Colors.black,
-      child: Obx(
-        () => MouseInteractiveViewer(
-          scaleEnabled: !plPlayerController.controlsLock.value,
-          pointerSignalFallback: plPlayerController.enableScrollVolume
-              ? _onPointerSignal
-              : null,
-          onPointerPanZoomUpdate: _onPointerPanZoomUpdate,
-          onPointerPanZoomEnd: _onPointerPanZoomEnd,
-          onPointerDown: _onPointerDown,
-          onPointerUp: _onPointerUp,
-          onPointerCancel: _onPointerCancel,
-          onPanStart: _onPanStart,
-          onPanUpdate: _onPanUpdate,
-          onPanEnd: _onPanEnd,
-          onScaleUpdate: _onScaleUpdate,
-          // [PATCH 自定义画幅] 画框模式下由外部处理缩放手势
-          onExternalScale: plPlayerController.videoFit.value.isCustomFramed
-              ? _onFramedScale
-              : null,
-          externalScale: () => plPlayerController.framedZoomScale.value,
-          scaleGestureRecognizer: _scaleGestureRecognizer,
-          panEnabled: false,
-          minScale: plPlayerController.enableShrinkVideoSize ? 0.75 : 1,
-          maxScale: 2.0,
-          boundaryMargin: plPlayerController.enableShrinkVideoSize
-              ? const .all(double.infinity)
-              : .zero,
-          panAxis: .aligned,
-          transformationController: _transformationController,
-          childKey: _videoKey,
-          child: RepaintBoundary(
-            key: _videoKey,
-            child: Obx(
-              () {
-                final videoFit = plPlayerController.videoFit.value;
-                // [PATCH 自定义画幅] 画框渲染：Center > AspectRatio > ClipRect > Transform.scale > FittedBox(cover)
-                if (videoFit.isCustomFramed) {
-                  // [PATCH PERF-25] 将 FittedBox/simpleVideo 移出缩放 Obx，避免捏合每帧重建纹理子树
-                  final framedVideo = FittedBox(
-                    fit: BoxFit.cover,
-                    child: simpleVideo(
-                      controller: plPlayerController.videoController!,
-                    ),
-                  );
-                  return Transform.flip(
+    // [PATCH BUG-23] 移除合并 8d0669dbc 时误留的 width: maxWidth / height: maxHeight；
+    // 上游 6ebb99e6a 已将其改为 (context.findRenderObject() as RenderBox).size，
+    // 在首次 build 时调用会直接抛空/未布局异常并把整个播放器区域渲染成 Release ErrorWidget 灰白块。
+    return Obx(
+      () => MouseInteractiveViewer(
+        scaleEnabled: !plPlayerController.controlsLock.value,
+        pointerSignalFallback: plPlayerController.enableScrollVolume
+            ? _onPointerSignal
+            : null,
+        onPointerPanZoomUpdate: _onPointerPanZoomUpdate,
+        onPointerPanZoomEnd: _onPointerPanZoomEnd,
+        onPointerDown: _onPointerDown,
+        onPointerUp: _onPointerUp,
+        onPointerCancel: _onPointerCancel,
+        onPanStart: _onPanStart,
+        onPanUpdate: _onPanUpdate,
+        onPanEnd: _onPanEnd,
+        onScaleUpdate: _onScaleUpdate,
+        // [PATCH 自定义画幅] 画框模式下由外部处理缩放手势
+        onExternalScale: plPlayerController.videoFit.value.isCustomFramed
+            ? _onFramedScale
+            : null,
+        externalScale: () => plPlayerController.framedZoomScale.value,
+        scaleGestureRecognizer: _scaleGestureRecognizer,
+        panEnabled: false,
+        minScale: plPlayerController.enableShrinkVideoSize ? 0.75 : 1,
+        maxScale: 2.0,
+        boundaryMargin: plPlayerController.enableShrinkVideoSize
+            ? const .all(double.infinity)
+            : .zero,
+        panAxis: .aligned,
+        transformationController: _transformationController,
+        childKey: _videoKey,
+        child: RepaintBoundary(
+          key: _videoKey,
+          child: Obx(
+            () {
+              final videoFit = plPlayerController.videoFit.value;
+              // [PATCH 自定义画幅] 画框渲染：Center > AspectRatio > ClipRect > Transform.scale > FittedBox(cover)
+              if (videoFit.isCustomFramed) {
+                // [PATCH PERF-25] 将 FittedBox/simpleVideo 移出缩放 Obx，避免捏合每帧重建纹理子树
+                final framedVideo = FittedBox(
+                  fit: BoxFit.cover,
+                  child: simpleVideo(
+                    controller: plPlayerController.videoController!,
+                  ),
+                );
+                return ColoredBox(
+                  color: Colors.black,
+                  isAntiAlias: false,
+                  child: Transform.flip(
                     flipX: plPlayerController.flipX.value,
                     flipY: plPlayerController.flipY.value,
                     child: Center(
@@ -2135,22 +2136,22 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                         ),
                       ),
                     ),
-                  );
-                }
-                return Transform.flip(
-                  flipX: plPlayerController.flipX.value,
-                  flipY: plPlayerController.flipY.value,
-                  child: FittedBox(
-                    fit: videoFit.boxFit,
-                    alignment: widget.alignment,
-                    child: simpleVideo(
-                      controller: plPlayerController.videoController!,
-                      aspectRatio: videoFit.aspectRatio,
-                    ),
                   ),
                 );
-              },
-            ),
+              }
+              return Transform.flip(
+                flipX: plPlayerController.flipX.value,
+                flipY: plPlayerController.flipY.value,
+                child: FittedBox(
+                  fit: videoFit.boxFit,
+                  alignment: widget.alignment,
+                  child: simpleVideo(
+                    controller: plPlayerController.videoController!,
+                    aspectRatio: videoFit.aspectRatio,
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
