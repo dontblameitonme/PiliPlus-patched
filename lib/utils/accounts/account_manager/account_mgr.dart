@@ -195,8 +195,19 @@ class AccountManager extends Interceptor {
     final isRedirectRequest = statusCode >= 300 && statusCode < 400;
     final originalUri = response.requestOptions.uri;
     final realUri = originalUri.resolveUri(response.realUri);
+    // [PATCH PERF-25] 仅当 Cookie 实际变更时才写入 Hive，避免每次 Set-Cookie 冗余落盘
+    final oldCookies = await account.cookieJar.loadForRequest(realUri);
+    final oldMap = {for (final c in oldCookies) c.name: c.value};
+    bool changed = false;
+    for (final c in cookies) {
+      if (oldMap[c.name] != c.value) {
+        changed = true;
+        break;
+      }
+    }
     await account.cookieJar.saveFromResponse(realUri, cookies);
     if (isRedirectRequest && locations.isNotEmpty) {
+      changed = true;
       final originalUri = response.realUri;
       await Future.wait(
         locations.map(
@@ -208,7 +219,9 @@ class AccountManager extends Interceptor {
         ),
       );
     }
-    await account.onChange();
+    if (changed) {
+      await account.onChange();
+    }
   }
 
   static bool _skipCookie(String path) {

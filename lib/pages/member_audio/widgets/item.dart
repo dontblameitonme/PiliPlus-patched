@@ -43,7 +43,9 @@ class MemberAudioItem extends StatelessWidget {
             children: [
               AspectRatio(
                 aspectRatio: 1,
-                child: NetworkImgLayer.adaptive(
+                child: NetworkImgLayer(
+                  width: 100,
+                  height: 100,
                   src: item.cover,
                   borderRadius: const .all(.circular(4)),
                 ),

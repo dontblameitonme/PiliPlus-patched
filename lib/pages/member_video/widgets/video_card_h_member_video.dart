@@ -120,23 +120,23 @@ class VideoCardHMemberVideo extends StatelessWidget {
                       if (videoItem.history != null) ...[
                         Builder(
                           builder: (context) {
-                            try {
-                              return Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: VideoProgressIndicator(
-                                  color: theme.colorScheme.primary,
-                                  backgroundColor:
-                                      theme.colorScheme.secondaryContainer,
-                                  progress:
-                                      videoItem.history!.progress! /
-                                      videoItem.history!.duration!,
-                                ),
-                              );
-                            } catch (_) {
+                            // [PATCH BUG-22] 避免 duration == 0 时产生 NaN 传给 drawRect
+                            final d = videoItem.history?.duration;
+                            final p = videoItem.history?.progress;
+                            if (d == null || d <= 0 || p == null) {
                               return const SizedBox.shrink();
                             }
+                            return Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: VideoProgressIndicator(
+                                color: theme.colorScheme.primary,
+                                backgroundColor:
+                                    theme.colorScheme.secondaryContainer,
+                                progress: (p / d).clamp(0.0, 1.0),
+                              ),
+                            );
                           },
                         ),
                         Builder(

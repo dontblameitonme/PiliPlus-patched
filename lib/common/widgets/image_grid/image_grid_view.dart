@@ -17,7 +17,6 @@
 
 import 'dart:io' show Platform;
 
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
@@ -25,7 +24,6 @@ import 'package:PiliPlus/common/widgets/image_grid/image_grid_builder.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/gallery_viewer.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
-import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -224,19 +222,14 @@ class ImageGridView extends StatelessWidget {
         builder: (BuildContext context, ImageGridInfo info) {
           final width = info.size.width;
           final height = info.size.height;
-          late final placeHolder = Container(
+          // [PATCH PERF-25] 恢复 PERF-24 轻量纯色占位，避免多尺寸重复解码 Assets.loading
+          late final placeHolder = SizedBox(
             width: width,
             height: height,
-            decoration: BoxDecoration(
+            child: ColoredBox(
               color: ColorScheme.of(
                 context,
               ).onInverseSurface.withValues(alpha: 0.4),
-            ),
-            child: Image.asset(
-              Assets.loading,
-              width: width,
-              height: height,
-              cacheWidth: width.cacheSize(context),
             ),
           );
           return List.generate(picArr.length, (index) {

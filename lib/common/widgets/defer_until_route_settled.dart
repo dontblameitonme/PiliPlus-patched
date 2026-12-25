@@ -24,22 +24,80 @@ class DeferUntilRouteSettled extends StatefulWidget {
 
 class _DeferUntilRouteSettledState extends State<DeferUntilRouteSettled> {
   bool _ready = false;
+  bool _settledCheckStarted = false;
+
+  void _onSettled(bool aborted) {
+    // [PATCH PERF-25] 若用户在推页动画途中滑返（reverse/dismissed），不强行挂载重型子树
+    if (aborted || !mounted || _ready) return;
+    setState(() => _ready = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ready) {
+      return widget.builder(context);
+    }
+    return _RouteSettledProbe(
+      onSettled: _onSettled,
+      started: _settledCheckStarted,
+      onStart: () => _settledCheckStarted = true,
+      child: widget.placeholder,
+    );
+  }
+}
+
+/// [PATCH PERF-25] 仅在转场未结束时挂载以订阅 ModalRoute；
+/// 转场结束后随占位卸载，彻底解除对 _ModalScopeStatus 的永久订阅，
+/// 避免后续 push/pop 子页面时底层保活页面/Tab 全部被强制重建。
+class _RouteSettledProbe extends StatefulWidget {
+  const _RouteSettledProbe({
+    required this.child,
+    required this.onSettled,
+    required this.started,
+    required this.onStart,
+  });
+
+  final Widget child;
+  final ValueChanged<bool> onSettled;
+  final bool started;
+  final VoidCallback onStart;
+
+  @override
+  State<_RouteSettledProbe> createState() => _RouteSettledProbeState();
+}
+
+class _RouteSettledProbeState extends State<_RouteSettledProbe> {
   PushTransitionGate? _gate;
+  Animation<double>? _routeAnimation;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_ready || _gate != null) return;
-    final gate = PushTransitionGate()..attachRoute(context);
+    if (_gate != null || widget.started) return;
+    widget.onStart();
+    final route = ModalRoute.of(context);
+    _routeAnimation = route?.animation;
+    final gate = PushTransitionGate()
+      ..attach(route?.animation, offstage: route?.offstage ?? false);
     if (gate.isSettled) {
-      _ready = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final status = _routeAnimation?.status;
+        final aborted =
+            status == AnimationStatus.reverse ||
+            status == AnimationStatus.dismissed;
+        widget.onSettled(aborted);
+      });
       return;
     }
     _gate = gate;
     gate.waitSettled().then((_) {
-      if (mounted && !_ready) {
-        setState(() => _ready = true);
-      }
+      if (!mounted) return;
+      final status = _routeAnimation?.status;
+      final aborted =
+          status == AnimationStatus.reverse ||
+          status == AnimationStatus.dismissed;
+      widget.onSettled(aborted);
     });
   }
 
@@ -50,8 +108,7 @@ class _DeferUntilRouteSettledState extends State<DeferUntilRouteSettled> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _ready ? widget.builder(context) : widget.placeholder;
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// [PATCH PERF-24] 控制器侧首入路由转场门禁：

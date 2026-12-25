@@ -24,6 +24,11 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
 
 class WhisperSessionItem extends StatelessWidget {
+  static final _nullSentinel = Object();
+  static final Expando<Object> _vipInfoCache = Expando<Object>(
+    'whisperVipInfo',
+  );
+
   const WhisperSessionItem({
     super.key,
     required this.item,
@@ -68,9 +73,13 @@ class WhisperSessionItem extends StatelessWidget {
         : resource.hasResAnimation()
         ? resource.resAnimation.webpSrc.remote.url
         : resource.resNativeDraw.drawSrc.remote.url;
-    Map? vipInfo = item.sessionInfo.hasVipInfo()
-        ? jsonDecode(item.sessionInfo.vipInfo)
-        : null;
+    // [PATCH PERF-25] 缓存 decoded vipInfo，避免列表滚动/重建时反复 jsonDecode
+    Map? vipInfo;
+    if (item.sessionInfo.hasVipInfo()) {
+      final cached = _vipInfoCache[item.sessionInfo] ??=
+          (jsonDecode(item.sessionInfo.vipInfo) ?? _nullSentinel);
+      vipInfo = cached is Map ? cached : null;
+    }
 
     final theme = Theme.of(context);
 

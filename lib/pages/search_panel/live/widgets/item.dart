@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -33,7 +34,9 @@ class LiveItem extends StatelessWidget {
               children: [
                 AspectRatio(
                   aspectRatio: Style.aspectRatio,
-                  child: NetworkImgLayer.adaptive(
+                  child: NetworkImgLayer(
+                    width: Grid.smallCardWidth,
+                    height: Grid.smallCardWidth / Style.aspectRatio,
                     src: liveItem.cover,
                     borderRadius: const .vertical(top: .circular(12)),
                   ),

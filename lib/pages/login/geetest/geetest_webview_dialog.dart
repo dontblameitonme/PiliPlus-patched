@@ -1,4 +1,4 @@
-import 'dart:convert' show jsonDecode;
+import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Platform;
 
 import 'package:PiliPlus/http/browser_ua.dart';
@@ -30,14 +30,26 @@ class _GeetestWebviewDialogState extends State<GeetestWebviewDialog> {
       'https://static.geetest.com/static/js/fullpage.0.0.0.js';
   static const _geetestConfigUri = 'https://api.geetest.com/gettype.php';
 
+  bool _popped = false;
+
+  void _popOnce([Map<String, dynamic>? result]) {
+    if (_popped || !mounted) return;
+    _popped = true;
+    Navigator.of(context).pop(result);
+  }
+
   static String _buildHtml(String gt, String challenge) {
     final ts = DateTime.now().millisecondsSinceEpoch;
+    // [PATCH BUG-22] 使用 jsonEncode 与 Uri.encodeQueryComponent 防止注入，并避免重复 pop
+    final jsGt = jsonEncode(gt);
+    final jsChallenge = jsonEncode(challenge);
+    final qGt = Uri.encodeQueryComponent(gt);
     final js =
         'var C,S,T,t;'
         'T=()=>{if(C&&S&&!t){t=Geetest(C).onSuccess(()=>R("success",t.getValidate())).onError(o=>R("error",o)).onClose(o=>R("close",o));t.onReady(()=>t.verify())}};'
         'geetest_$ts=(d)=>{'
         'if(!d||d.status!="success"){R("error",JSON.stringify(d));return};'
-        'C=Object.assign({gt:"$gt",challenge:"$challenge",offline:false,new_captcha:true,product:"bind",width:"100%",https:true,protocol:"https://"},d.data);T()'
+        'C=Object.assign({gt:$jsGt,challenge:$jsChallenge,offline:false,new_captcha:true,product:"bind",width:"100%",https:true,protocol:"https://"},d.data);T()'
         '};'
         'G=()=>{S=1;T()};'
         'E=()=>{document.getElementById("E").textContent="验证码加载失败";R("error","geetest script load failed")}';
@@ -49,7 +61,7 @@ class _GeetestWebviewDialogState extends State<GeetestWebviewDialog> {
         '${Platform.isLinux ? "R=(n,o)=>window.PiliPlus.postMessage(n+':'+JSON.stringify(o))" : "R=(n,o)=>window.flutter_inappwebview?.callHandler(n,o)"};$js'
         '</script>'
         '<script src="$_geetestJsUri" onload="G()" onerror="E()"></script>'
-        '<script src="$_geetestConfigUri?gt=$gt&callback=geetest_$ts" onerror="E()"></script>'
+        '<script src="$_geetestConfigUri?gt=$qGt&callback=geetest_$ts" onerror="E()"></script>'
         '</body></html>';
   }
 
@@ -73,14 +85,14 @@ class _GeetestWebviewDialogState extends State<GeetestWebviewDialog> {
                 final dataStr = msgStr.substring("success:".length);
                 try {
                   final data = jsonDecode(dataStr);
-                  Get.back(result: data);
+                  _popOnce(data is Map<String, dynamic> ? data : null);
                 } catch (e) {
                   debugPrint('geetest decode error: $e');
                 }
               } else if (msgStr.startsWith("error:")) {
                 debugPrint('geetest error: $msgStr');
               } else if (msgStr.startsWith('close:')) {
-                Get.back();
+                _popOnce();
               }
             },
           ),
@@ -132,7 +144,7 @@ class _GeetestWebviewDialogState extends State<GeetestWebviewDialog> {
                 callback: (args) {
                   if (args.isNotEmpty) {
                     if (args[0] case Map<String, dynamic> data) {
-                      Get.back(result: data);
+                      _popOnce(data);
                       return;
                     }
                   }
@@ -147,17 +159,19 @@ class _GeetestWebviewDialogState extends State<GeetestWebviewDialog> {
               )
               ..addJavaScriptHandler(
                 handlerName: 'close',
-                callback: (args) => Get.back(),
+                callback: (args) => _popOnce(),
               );
           },
         ),
         Positioned(
           left: 8,
           top: 8,
-          child: IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: Get.back,
-            tooltip: '关闭',
+          child: SafeArea(
+            child: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: _popOnce,
+              tooltip: '关闭',
+            ),
           ),
         ),
       ],

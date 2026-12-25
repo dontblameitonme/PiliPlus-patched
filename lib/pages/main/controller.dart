@@ -296,7 +296,12 @@ class MainController extends GetxController
     if (value != selectedIndex.value) {
       selectedIndex.value = value;
       if (mainTabBarView) {
-        controller.animateTo(value);
+        // [PATCH PERF-25] 跨多 Tab 跳转时直接切换，避免 animateTo 扫过中间 Tab 触发无谓挂载与请求
+        if ((value - selectedIndex.value).abs() > 1) {
+          controller.index = value;
+        } else {
+          controller.animateTo(value);
+        }
       } else {
         controller.jumpToPage(value);
       }

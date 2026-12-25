@@ -32,51 +32,55 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
   Future<void> queryData([bool isRefresh = true]) async {
     if (isLoading || (!isRefresh && isEnd)) return;
     isLoading = true;
-    final LoadingState<R> res = await customGetData();
-    if (res case Success(:final response)) {
-      loadMoreFailed = false;
-      if (!customHandleResponse(isRefresh, res)) {
-        final dataList = getDataList(response);
-        if (dataList == null || dataList.isEmpty) {
-          if (endIfNullOrEmpty) isEnd = true;
+    // [PATCH BUG-22] 使用 try/finally 保证异常时复位 isLoading，避免列表永久锁死
+    try {
+      final LoadingState<R> res = await customGetData();
+      if (res case Success(:final response)) {
+        loadMoreFailed = false;
+        if (!customHandleResponse(isRefresh, res)) {
+          final dataList = getDataList(response);
+          if (dataList == null || dataList.isEmpty) {
+            if (endIfNullOrEmpty) isEnd = true;
+            if (isRefresh) {
+              loadingState.value = Success(dataList);
+            } else if (hasFooter) {
+              loadingState.refresh();
+            }
+            return;
+          }
+          handleListResponse(dataList);
           if (isRefresh) {
+            listRevision++;
+            checkIsEnd(dataList.length);
             loadingState.value = Success(dataList);
-          } else if (hasFooter) {
+          } else if (loadingState.value case Success(:final response)) {
+            response!.addAll(dataList);
+            checkIsEnd(response.length);
             loadingState.refresh();
           }
-          isLoading = false;
-          return;
         }
-        handleListResponse(dataList);
-        if (isRefresh) {
-          listRevision++;
-          checkIsEnd(dataList.length);
-          loadingState.value = Success(dataList);
-        } else if (loadingState.value case Success(:final response)) {
-          response!.addAll(dataList);
-          checkIsEnd(response.length);
-          loadingState.refresh();
-        }
-      }
-      page++;
-    } else {
-      // [PATCH PERF-07] 刷新失败显示错误页；加载更多失败只标记 loadMoreFailed
-      if (isRefresh) {
-        if (!handleError(res is Error ? res.errMsg : null)) {
-          loadingState.value = res as Error;
-        }
+        page++;
       } else {
-        // 加载更多失败：标记失败态并刷新列表，使底部不再永久停留在「加载中」
-        loadMoreFailed = true;
-        handleError(res is Error ? res.errMsg : null);
-        if (hasFooter) loadingState.refresh();
+        // [PATCH PERF-07] 刷新失败显示错误页；加载更多失败只标记 loadMoreFailed
+        if (isRefresh) {
+          if (!handleError(res is Error ? res.errMsg : null)) {
+            loadingState.value = res as Error;
+          }
+        } else {
+          // 加载更多失败：标记失败态并刷新列表，使底部不再永久停留在「加载中」
+          loadMoreFailed = true;
+          handleError(res is Error ? res.errMsg : null);
+          if (hasFooter) loadingState.refresh();
+        }
       }
+    } finally {
+      isLoading = false;
     }
-    isLoading = false;
   }
 
   @override
   Future<void> onRefresh() {
+    if (isLoading) return Future.syncValue(null);
     page = 1;
     isEnd = false;
     loadMoreFailed = false;

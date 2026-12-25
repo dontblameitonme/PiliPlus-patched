@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/style.dart';
 import 'package:PiliPlus/common/widgets/emote_tooltip_builder.dart';
@@ -304,6 +303,11 @@ class OpusContent extends StatelessWidget {
     );
   }
 
+  // [PATCH PERF-25] 全局懒单例 Highlight，避免每次 build 及代码块首次入屏在主线程重复注册 ~190 种语法
+  static Highlight? _sharedHighlight;
+  static Highlight get highlight => _sharedHighlight ??= Highlight()
+    ..registerLanguages(builtinAllLanguages);
+
   @override
   Widget build(BuildContext context) {
     // if (kDebugMode) debugPrint('opusContent');
@@ -316,8 +320,6 @@ class OpusContent extends StatelessWidget {
     double? surfaceLuminance;
     double getSurfaceLuminance() =>
         surfaceLuminance ??= colorScheme.surface.computeLuminance();
-
-    late final highlight = Highlight()..registerLanguages(builtinAllLanguages);
 
     return SliverListReverse.separated(
       reverse: reverse,
@@ -385,9 +387,11 @@ class OpusContent extends StatelessWidget {
                 Widget child = CachedNetworkImage(
                   gaplessPlayback: true,
                   imageUrl: ImageUtils.thumbnailUrl(pic.url!, quality: 60),
-                  fadeInDuration: const Duration(milliseconds: 120),
-                  fadeOutDuration: const Duration(milliseconds: 120),
-                  placeholder: (_, _) => Image.asset(Assets.loading),
+                  // [PATCH PERF-25] 移除 120ms 淡入与 Assets.loading 占位解码
+                  fadeInDuration: Duration.zero,
+                  placeholder: (_, _) => ColoredBox(
+                    color: colorScheme.onInverseSurface.withValues(alpha: 0.4),
+                  ),
                 );
                 if (!(pic.isLongPic ?? false)) {
                   child = fromHero(

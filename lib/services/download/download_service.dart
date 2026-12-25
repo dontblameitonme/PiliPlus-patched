@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File;
+import 'dart:typed_data' show Uint8List;
 
+import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart'
+    show DmSegMobileReply;
 import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/download.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -30,13 +33,17 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:flutter/foundation.dart'
-    show kDebugMode, debugPrint, VoidCallback;
+    show kDebugMode, debugPrint, VoidCallback, compute;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as path;
 import 'package:synchronized/synchronized.dart';
 
 // ref https://github.com/10miaomiao/bilimiao2/blob/master/bilimiao-download/src/main/java/cn/a10miaomiao/bilimiao/download/DownloadService.kt
+
+// [PATCH PERF-25] 将弹幕 protobuf 序列化放入后台 Isolate，避免主线程卡顿
+Uint8List _encodeDanmakuBuffer(DmSegMobileReply danmaku) =>
+    danmaku.writeToBuffer();
 
 class DownloadService extends GetxService {
   static const _entryFile = 'entry.json';
@@ -300,7 +307,7 @@ class DownloadService extends GetxService {
     final pageDir = Directory(
       path.join(await _getDownloadPath(), dirName, pageDirName),
     );
-    if (!pageDir.existsSync()) {
+    if (!await pageDir.exists()) {
       await pageDir.create(recursive: true);
     }
     return pageDir;
@@ -308,7 +315,7 @@ class DownloadService extends GetxService {
 
   static Future<String> _getDownloadPath() async {
     final dir = Directory(downloadPath);
-    if (!dir.existsSync()) {
+    if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
     return dir.path;
@@ -344,7 +351,7 @@ class DownloadService extends GetxService {
     final danmakuFile = File(
       path.join(entry.entryDirPath, PathUtils.danmakuName),
     );
-    if (isUpdate || !danmakuFile.existsSync()) {
+    if (isUpdate || !await danmakuFile.exists()) {
       try {
         if (!isUpdate) {
           _updateCurStatus(DownloadStatus.getDanmaku);
@@ -369,7 +376,9 @@ class DownloadService extends GetxService {
           }
           responses.clear();
         }
-        await danmakuFile.writeAsBytes(danmaku.writeToBuffer());
+        await danmakuFile.writeAsBytes(
+          await compute(_encodeDanmakuBuffer, danmaku),
+        );
 
         return true;
       } catch (e) {
@@ -388,7 +397,7 @@ class DownloadService extends GetxService {
   }) async {
     try {
       final filePath = path.join(entry.entryDirPath, PathUtils.coverName);
-      if (File(filePath).existsSync()) {
+      if (await File(filePath).exists()) {
         return true;
       }
       final file = (await CacheManager.manager.getFileFromCache(
@@ -501,7 +510,9 @@ class DownloadService extends GetxService {
               .map((e) => e.toLocal(entry.entryDirPath))
               .toList();
           needsUpdate = true;
-          Future.wait(subtitles.map((sub) => _downloadSubtitle(entry, sub)));
+          await Future.wait(
+            subtitles.map((sub) => _downloadSubtitle(entry, sub)),
+          );
         }
 
         if (needsUpdate) {
@@ -525,8 +536,8 @@ class DownloadService extends GetxService {
       final bytes = await SubtitleUtils.getSubtitle(sub.subtitleUrl!);
       if (bytes == null) return;
       final file = File(sub.toPath(entry.entryDirPath));
-      if (!file.existsSync()) await file.create(recursive: true);
-      file.writeAsBytes(bytes);
+      if (!await file.exists()) await file.create(recursive: true);
+      await file.writeAsBytes(bytes);
     } catch (e, s) {
       if (kDebugMode) debugPrint('$e\n\n$s');
     }

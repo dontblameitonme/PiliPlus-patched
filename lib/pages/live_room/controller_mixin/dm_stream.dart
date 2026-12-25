@@ -60,20 +60,41 @@ mixin _LiveDMStreamMixin
           ..init();
   }
 
-  void addDm(dynamic msg, [DanmakuContentItem<DanmakuExtra>? item]) {
-    _trimDm();
+  // [PATCH PERF-25] 合并高频直播聊天消息为 120ms 批处理刷新，减少弹幕风暴时的重建频率
+  final List<dynamic> _pendingMsgs = [];
+  Timer? _dmBatchTimer;
 
+  void _flushPendingMsgs() {
+    _dmBatchTimer?.cancel();
+    _dmBatchTimer = null;
+    if (_pendingMsgs.isEmpty) return;
+    if (autoScroll && !disableAutoScroll.value) {
+      messages.addAll(_pendingMsgs);
+      _pendingMsgs.clear();
+      scrollToBottom();
+    } else {
+      for (final m in _pendingMsgs) {
+        messages.addOnly(m);
+      }
+      _pendingMsgs.clear();
+    }
+    _trimDm();
+  }
+
+  void addDm(dynamic msg, [DanmakuContentItem<DanmakuExtra>? item]) {
     if (plPlayerController.showDanmaku) {
       if (item != null && plPlayerController.enableShowLiveDanmaku.value) {
         danmakuController?.addDanmaku(item);
       }
-      if (autoScroll && !disableAutoScroll.value) {
-        messages.add(msg);
-        scrollToBottom();
-        return;
-      }
+      _pendingMsgs.add(msg);
+      _dmBatchTimer ??= Timer(
+        const Duration(milliseconds: 120),
+        _flushPendingMsgs,
+      );
+      return;
     }
 
+    _trimDm();
     messages.addOnly(msg);
   }
 
@@ -210,6 +231,9 @@ mixin _LiveDMStreamMixin
   }
 
   void stopLiveMsgStream() {
+    _dmBatchTimer?.cancel();
+    _dmBatchTimer = null;
+    _pendingMsgs.clear();
     _msgStream?.close();
     _msgStream = null;
   }

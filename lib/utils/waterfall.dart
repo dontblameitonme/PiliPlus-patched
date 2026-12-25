@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:PiliPlus/common/skeleton/dynamic_card.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -91,8 +93,10 @@ class SliverSimpleGridDelegateWithMaxCrossAxisExtent_
       return crossAxisCount!;
     }
     this.crossAxisExtent = crossAxisExtent;
-    crossAxisCount = (crossAxisExtent / (maxCrossAxisExtent + crossAxisSpacing))
-        .ceil();
+    crossAxisCount = math.max(
+      1,
+      (crossAxisExtent / (maxCrossAxisExtent + crossAxisSpacing)).ceil(),
+    );
     return crossAxisCount!;
   }
 

@@ -219,7 +219,8 @@ class RenderReplyThreadedIndentBox extends RenderBox
 
       paint.strokeCap = .butt;
     } else {
-      paint.color = _colors.elementAt(_indentDepth);
+      // [PATCH BUG-22] 使用循环取色避免深度 >= 7 时 RangeError
+      paint.color = _colors.elementAtLoop(_indentDepth);
     }
 
     // 5. 跳转示意。TODO: 需要更合适的图案
@@ -283,7 +284,7 @@ class RenderReplyThreadedIndentBox extends RenderBox
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    config.label = '第${depth + 1}层';
+    config.label = '第${_indentDepth + 1}层';
     if (_onScrollLeft != null) {
       config.onScrollLeft = _onScrollLeft;
     }

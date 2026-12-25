@@ -11,8 +11,9 @@ import 'package:flutter/foundation.dart' show kDebugMode, compute;
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 
 abstract final class GrpcReq {
-  // [PATCH PERF-09] 后台解析阈值 256KB -> 64KB（只对 isolate: true 的请求生效）
+  // [PATCH PERF-09/PERF-25] 后台解析阈值：未压缩 64KB，gzip 压缩帧 16KB（避免解压后 120-300KB 在主线程阻塞）
   static const _isolateSize = 64 * 1024;
+  static const _isolateCompressedSize = 16 * 1024;
   static const _gzipMinLength = 64;
 
   static final options = Options(
@@ -71,7 +72,9 @@ abstract final class GrpcReq {
     if (response.headers.value('Grpc-Status') == '0') {
       final data = response.data;
       if (data is Uint8List) {
-        return isolate && data.length > _isolateSize
+        final isCompressed = data.isNotEmpty && data[0] == 1;
+        final threshold = isCompressed ? _isolateCompressedSize : _isolateSize;
+        return isolate && data.length > threshold
             ? compute(_parse, (data, grpcParser))
             : _parse((data, grpcParser));
       } else {

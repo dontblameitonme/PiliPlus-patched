@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/defer_until_route_settled.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -15,10 +16,28 @@ class MemberSearchPage extends StatefulWidget {
 }
 
 class _MemberSearchPageState extends State<MemberSearchPage> {
-  final _controller = Get.put(
-    MemberSearchController(),
-    tag: Utils.generateRandomString(8),
-  );
+  // [PATCH BUG-22/PERF-25] 保存随机 tag 并在 dispose 显式 delete；推页动画结束后再聚焦；用 Offstage/条件构建替代 Opacity(0)
+  final String _tag = Utils.generateRandomString(8);
+  late final _controller = Get.put(MemberSearchController(), tag: _tag);
+  final PushTransitionGate _pushGate = PushTransitionGate();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_pushGate.isSettled) {
+      _pushGate.attachRoute(context);
+      _pushGate.waitSettled().then((_) {
+        if (mounted) _controller.focusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pushGate.dispose();
+    Get.delete<MemberSearchController>(tag: _tag);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +52,6 @@ class _MemberSearchPageState extends State<MemberSearchPage> {
           const SizedBox(width: 10),
         ],
         title: TextField(
-          autofocus: true,
           focusNode: _controller.focusNode,
           controller: _controller.editingController,
           textInputAction: TextInputAction.search,
@@ -57,13 +75,16 @@ class _MemberSearchPageState extends State<MemberSearchPage> {
         ),
       ),
       body: ViewSafeArea.horizontal(
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Obx(() {
-              return Opacity(
-                opacity: _controller.hasData.value ? 1 : 0,
-                child: Column(
+        child: Obx(
+          () => !_controller.hasData.value
+              ? Align(
+                  alignment: const Alignment(0, -0.5),
+                  child: Text(
+                    '搜索「${_controller.uname}」的动态、视频',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              : Column(
                   children: [
                     TabBar(
                       controller: _controller.tabController,
@@ -108,20 +129,6 @@ class _MemberSearchPageState extends State<MemberSearchPage> {
                     ),
                   ],
                 ),
-              );
-            }),
-            Obx(
-              () => _controller.hasData.value
-                  ? const SizedBox.shrink()
-                  : Align(
-                      alignment: const Alignment(0, -0.5),
-                      child: Text(
-                        '搜索「${_controller.uname}」的动态、视频',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-            ),
-          ],
         ),
       ),
     );

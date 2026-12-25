@@ -13,7 +13,8 @@ class LiveAreaController extends CommonListController<List<AreaList>?, AreaList>
   late final isLogin = Accounts.main.isLogin;
 
   late final isEditing = false.obs;
-  late final favInfo = {};
+  // [PATCH PERF-25] 用 RxSet<int> 跟踪常用标签 ID，替代 favInfo Map 与 markNeedsBuild
+  final RxSet<int> favIds = <int>{}.obs;
 
   TabController? tabController;
 
@@ -36,10 +37,13 @@ class LiveAreaController extends CommonListController<List<AreaList>?, AreaList>
 
   @override
   bool customHandleResponse(bool isRefresh, Success<List<AreaList>?> response) {
-    assert(tabController == null);
     final length = response.response?.length;
     if (length != null && length != 0) {
-      tabController = TabController(length: length, vsync: this);
+      // [PATCH BUG-22] 重载时安全复用或替换旧 TabController，避免 assert 崩溃与泄漏
+      if (tabController?.length != length) {
+        tabController?.dispose();
+        tabController = TabController(length: length, vsync: this);
+      }
     }
     return super.customHandleResponse(isRefresh, response);
   }
@@ -52,7 +56,11 @@ class LiveAreaController extends CommonListController<List<AreaList>?, AreaList>
       LiveHttp.liveAreaList();
 
   Future<void> queryFavTags() async {
-    favState.value = await LiveHttp.getLiveFavTag();
+    final res = await LiveHttp.getLiveFavTag();
+    if (res case Success(:final response)) {
+      favIds.assignAll(response.map((e) => e.id).whereType<int>());
+    }
+    favState.value = res;
   }
 
   Future<void> setFavTag() async {

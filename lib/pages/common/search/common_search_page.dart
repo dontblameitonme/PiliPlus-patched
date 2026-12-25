@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
+import 'package:PiliPlus/common/widgets/defer_until_route_settled.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -17,6 +18,26 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
   List<Widget>? get extraActions => null;
 
   List<Widget>? get multiSelectActions => null;
+
+  // [PATCH PERF-25] 等推页动画完成后再请求焦点，避免搜索子页转场时键盘同步弹出卡顿
+  final PushTransitionGate _pushGate = PushTransitionGate();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_pushGate.isSettled) {
+      _pushGate.attachRoute(context);
+      _pushGate.waitSettled().then((_) {
+        if (mounted) controller.focusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pushGate.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +87,6 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
         const SizedBox(width: 10),
       ],
       title: TextField(
-        autofocus: true,
         focusNode: controller.focusNode,
         controller: controller.editController,
         textInputAction: TextInputAction.search,

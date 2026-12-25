@@ -20,7 +20,6 @@ abstract final class RefreshHttp {
     );
     if (kDebugMode) {
       final json = Utils.jsonEncoder.convert(res.data);
-      await Utils.copyText(json, needToast: false);
       debugPrint('oauthInfo:\n$json');
     }
     if (res.data['code'] == 0) {
@@ -44,7 +43,6 @@ abstract final class RefreshHttp {
     );
     if (kDebugMode) {
       final json = Utils.jsonEncoder.convert(res.data);
-      await Utils.copyText(json, needToast: false);
       debugPrint('refreshToken:\n$json');
     }
     if (res.data['code'] == 0) {
@@ -66,13 +64,14 @@ abstract final class RefreshHttp {
       'session': session,
     };
     AppSign.appSign(params);
+    // [PATCH BUG-22] 显式绑定 account extra 并移除调试期覆盖剪贴板的 copyText
     final res = await Request().post(
       Api.confirmRefresh,
       queryParameters: params,
+      options: Options(extra: {'account': account}),
     );
     if (kDebugMode) {
       final json = Utils.jsonEncoder.convert(res.data);
-      await Utils.copyText(json, needToast: false);
       debugPrint('confirmRefresh:\n$json');
     }
     if (res.data['code'] == 0) {

@@ -849,7 +849,7 @@ void _showReduceColorDialog(
                 showConfirmDialog(
                   context: context,
                   title: Text(
-                    '确认使用#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).toUpperCase().padLeft(6)}？',
+                    '确认使用#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).toUpperCase().padLeft(6, '0')}？',
                   ),
                   content: const Text('所选颜色过于昏暗，可能会影响图片观看'),
                   onConfirm: onConfirm,

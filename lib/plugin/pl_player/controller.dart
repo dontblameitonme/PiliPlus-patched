@@ -1008,6 +1008,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   List<StreamSubscription>? _subscriptions;
   final Set<ValueChanged<Duration>> _positionListeners = {};
   final Set<ValueChanged<PlayerStatus>> _statusListeners = {};
+  // [PATCH PERF-25] 缓存监听器快照，避免每个 mpv position tick 重复 .toList() 分配列表
+  List<ValueChanged<Duration>>? _positionSnapshot;
+  List<ValueChanged<PlayerStatus>>? _statusSnapshot;
 
   Timer? _wakeLockTimer;
 
@@ -1068,8 +1071,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           _updateIOSPip();
         }
 
-        // [PATCH BUG-09] 遍历快照，防止回调里增删监听器导致并发修改异常
-        for (final element in _statusListeners.toList()) {
+        // [PATCH BUG-09/PERF-25] 遍历缓存快照，防止并发修改并消除每 tick 列表分配
+        for (final element in _statusSnapshot ??= _statusListeners.toList()) {
           element(playing ? .playing : .paused);
         }
 
@@ -1085,8 +1088,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           playerStatus = .completed;
           _startWakeLockTimer();
 
-          // [PATCH BUG-09]
-          for (final element in _statusListeners.toList()) {
+          // [PATCH BUG-09/PERF-25]
+          for (final element in _statusSnapshot ??= _statusListeners.toList()) {
             element(.completed);
           }
 
@@ -1108,8 +1111,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           makeHeartBeat(posInSeconds);
         }
 
-        // [PATCH BUG-09]
-        for (final element in _positionListeners.toList()) {
+        // [PATCH BUG-09/PERF-25]
+        for (final element
+            in _positionSnapshot ??= _positionListeners.toList()) {
           element(position);
         }
       }),
@@ -1658,19 +1662,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void addPositionListener(ValueChanged<Duration> listener) {
     if (_playerCount == 0) return;
-    _positionListeners.add(listener);
+    if (_positionListeners.add(listener)) _positionSnapshot = null;
   }
 
-  void removePositionListener(ValueChanged<Duration> listener) =>
-      _positionListeners.remove(listener);
+  void removePositionListener(ValueChanged<Duration> listener) {
+    if (_positionListeners.remove(listener)) _positionSnapshot = null;
+  }
 
   void addStatusLister(ValueChanged<PlayerStatus> listener) {
     if (_playerCount == 0) return;
-    _statusListeners.add(listener);
+    if (_statusListeners.add(listener)) _statusSnapshot = null;
   }
 
-  void removeStatusLister(ValueChanged<PlayerStatus> listener) =>
-      _statusListeners.remove(listener);
+  void removeStatusLister(ValueChanged<PlayerStatus> listener) {
+    if (_statusListeners.remove(listener)) _statusSnapshot = null;
+  }
 
   // 记录播放记录
   Future<void>? makeHeartBeat(
@@ -1807,13 +1813,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     _removeListeners();
-    // [PATCH BUG-09] dispose 时取消音量和直播重连 Timer
+    // [PATCH BUG-09/BUG-22] dispose 时取消音量、直播重连与画框缩放保存 Timer
     volumeTimer?.cancel();
     volumeTimer = null;
     _liveRetryTimer?.cancel();
     _liveRetryTimer = null;
+    _framedZoomSaveTimer?.cancel();
+    _framedZoomSaveTimer = null;
     _positionListeners.clear();
     _statusListeners.clear();
+    _positionSnapshot = null;
+    _statusSnapshot = null;
     _stopWakeLockTimer();
     WakelockPlus.disable();
     if (kDebugMode) {

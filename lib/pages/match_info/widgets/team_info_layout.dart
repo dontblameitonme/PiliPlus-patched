@@ -67,7 +67,8 @@ class RenderTeamInfoLayout extends RenderBox
   @override
   void performLayout() {
     final constraints = this.constraints;
-    final c = constraints..loosen();
+    // [PATCH BUG-22] 修正 cascade 语法导致 loosen() 返回值被丢弃
+    final c = constraints.loosen();
 
     final home = this.home;
     final homeSize = (home..layout(c, parentUsesSize: true)).size;

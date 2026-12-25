@@ -1,5 +1,6 @@
 import 'dart:async' show Timer, StreamSubscription;
 
+import 'package:PiliPlus/common/widgets/defer_until_route_settled.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -22,6 +23,8 @@ import 'package:media_kit/media_kit.dart';
 mixin BaseAudioController<T>
     on GetxController, TickerProvider, BlockConfigMixin, BlockMixin {
   bool hasInit = false;
+  // [PATCH PERF-25] 等路由推入动画结束后再创建原生 Player，避免进入音频页首帧卡顿
+  final PushTransitionGate pushGate = PushTransitionGate();
   @override
   Player? player;
   List<StreamSubscription>? subscriptions;
@@ -197,6 +200,8 @@ mixin BaseAudioController<T>
   Future<void> _initPlayerIfNeeded() async {
     if (hasInit) return;
     hasInit = true;
+    await pushGate.waitSettled();
+    if (isClosed) return;
     assert(player == null, subscriptions = null);
     player = await Player.create(
       configuration: PlayerConfiguration(
@@ -304,6 +309,7 @@ mixin BaseAudioController<T>
 
   @override
   void onClose() {
+    pushGate.dispose();
     stopStatusTimer();
     shutdownTimerService
       ..onPause = null

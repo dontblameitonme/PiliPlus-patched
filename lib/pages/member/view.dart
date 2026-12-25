@@ -111,11 +111,10 @@ class _MemberPageState extends State<MemberPage> {
           maxExtent: _appBarHeight,
           layoutCallback: _layoutCallback,
           title: Text(_userController.username ?? ''),
-          flexibleSpace: Obx(
-            () => UserInfoCard(
-              isOwner: _userController.mid == _userController.account.mid,
-              relation: _userController.relation.value,
-              card: response.card!,
+          flexibleSpace: UserInfoCard(
+            isOwner: _userController.mid == _userController.account.mid,
+            relation: _userController.relation,
+            card: response.card!,
               images: response.images!,
               onFollow: () => _userController.onFollow(context),
               live: _userController.live,
@@ -128,7 +127,6 @@ class _MemberPageState extends State<MemberPage> {
               guardCount: _userController.guardCount,
               hasMedal: _userController.medal == 1,
             ),
-          ),
         ),
       ];
     }

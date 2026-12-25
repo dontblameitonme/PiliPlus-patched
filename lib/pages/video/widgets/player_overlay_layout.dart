@@ -194,7 +194,8 @@ class _RenderPlayerOverlayLayout extends RenderBox
     if (_invisible) return;
 
     if (_scrollRatio > 0) {
-      context.pushOpacity(
+      // [PATCH PERF-25] 补齐 layer = 赋值以复用 OpacityLayer，避免折叠播放器期间每帧新建合成层
+      layer = context.pushOpacity(
         offset,
         (_scrollRatio * 255.0).round().clamp(0, 255),
         _onPaint,

@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/grpc/bilibili/app/dynamic/v2.pb.dart'
     show OpusFlowItem;
 import 'package:PiliPlus/models/common/stat_type.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:material_ui/material_ui.dart';
@@ -43,7 +44,9 @@ class SpaceOpusItemGrpc extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: aspectRatio,
-            child: NetworkImgLayer.adaptive(
+            child: NetworkImgLayer(
+              width: Grid.smallCardWidth,
+              height: Grid.smallCardWidth / aspectRatio,
               quality: 60,
               src: coverPic.src,
               alignment: alignment,

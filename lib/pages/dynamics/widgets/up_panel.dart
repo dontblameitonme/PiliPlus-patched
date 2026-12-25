@@ -217,32 +217,50 @@ class _UpPanelState extends State<UpPanel> {
         // onDoubleTap: isLive ? () => _onSelect(data) : null,
         onLongPress: !isAll ? toMemberPage : null,
         onSecondaryTap: !isAll && !PlatformUtils.isMobile ? toMemberPage : null,
-        child: Opacity(
-          opacity: isCurrent ? 1 : 0.6,
-          child: Column(
-            spacing: 4,
-            mainAxisSize: .min,
-            mainAxisAlignment: .center,
-            children: [
-              avatar,
-              Padding(
-                padding: const .symmetric(horizontal: 4),
-                child: Text(
-                  isTop ? '${item.uname}\n' : item.uname!,
-                  maxLines: 2,
-                  textAlign: .center,
-                  overflow: .ellipsis,
-                  style: TextStyle(
-                    color: currentMid == item.mid
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.outline,
-                    height: 1.1,
-                    fontSize: 12.5,
+        // [PATCH PERF-25] 用半透明遮罩与文字 alpha 替代 Opacity(0.6)，避免动态 UP 栏逐项离屏 saveLayer
+        child: Column(
+          spacing: 4,
+          mainAxisSize: .min,
+          mainAxisAlignment: .center,
+          children: [
+            if (isCurrent)
+              avatar
+            else
+              Stack(
+                children: [
+                  avatar,
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.colorScheme.surface.withValues(
+                            alpha: 0.4,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
+                ],
+              ),
+            Padding(
+              padding: const .symmetric(horizontal: 4),
+              child: Text(
+                isTop ? '${item.uname}\n' : item.uname!,
+                maxLines: 2,
+                textAlign: .center,
+                overflow: .ellipsis,
+                style: TextStyle(
+                  color: (currentMid == item.mid
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outline)
+                      .withValues(alpha: isCurrent ? 1 : 0.6),
+                  height: 1.1,
+                  fontSize: 12.5,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

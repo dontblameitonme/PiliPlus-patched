@@ -103,14 +103,9 @@ class _SysMsgPageState extends State<SysMsgPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 4),
-                    Text.rich(
-                      _buildContent(theme, item.content ?? ''),
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.85,
-                        ),
-                      ),
+                    _SysMsgContent(
+                      theme: theme,
+                      content: item.content ?? '',
                     ),
                     const SizedBox(height: 5),
                     Align(
@@ -140,11 +135,66 @@ class _SysMsgPageState extends State<SysMsgPage> {
         );
     }
   }
+}
 
-  InlineSpan _buildContent(ThemeData theme, String content) {
+// [PATCH BUG-22] 独立 StatefulWidget 管理并销毁 NoDeadlineTapGestureRecognizer，避免滚动泄漏
+class _SysMsgContent extends StatefulWidget {
+  const _SysMsgContent({
+    required this.theme,
+    required this.content,
+  });
+
+  final ThemeData theme;
+  final String content;
+
+  @override
+  State<_SysMsgContent> createState() => _SysMsgContentState();
+}
+
+class _SysMsgContentState extends State<_SysMsgContent> {
+  final List<NoDeadlineTapGestureRecognizer> _recognizers = [];
+  late InlineSpan _span;
+
+  void _disposeRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  NoDeadlineTapGestureRecognizer _track(NoDeadlineTapGestureRecognizer r) {
+    _recognizers.add(r);
+    return r;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _span = _buildSpan();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SysMsgContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.content != widget.content ||
+        oldWidget.theme.colorScheme.primary !=
+            widget.theme.colorScheme.primary) {
+      _disposeRecognizers();
+      _span = _buildSpan();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  InlineSpan _buildSpan() {
+    final theme = widget.theme;
     final List<InlineSpan> spanChildren = <InlineSpan>[];
-    content.splitMapJoin(
-      _urlRegExp,
+    widget.content.splitMapJoin(
+      _SysMsgPageState._urlRegExp,
       onMatch: (Match match) {
         final matchStr = match[0]!;
         if (matchStr.startsWith('#')) {
@@ -154,14 +204,16 @@ class _SysMsgPageState extends State<SysMsgPage> {
               TextSpan(
                 text: match[1],
                 style: TextStyle(color: theme.colorScheme.primary),
-                recognizer: NoDeadlineTapGestureRecognizer()
-                  ..onTap = () {
-                    try {
-                      PiliScheme.routePushFromUrl(url);
-                    } catch (err) {
-                      SmartDialog.showToast(err.toString());
-                    }
-                  },
+                recognizer: _track(
+                  NoDeadlineTapGestureRecognizer()
+                    ..onTap = () {
+                      try {
+                        PiliScheme.routePushFromUrl(url);
+                      } catch (err) {
+                        SmartDialog.showToast(err.toString());
+                      }
+                    },
+                ),
               ),
             );
           } catch (e) {
@@ -185,10 +237,12 @@ class _SysMsgPageState extends State<SysMsgPage> {
                 TextSpan(
                   text: match[3],
                   style: TextStyle(color: theme.colorScheme.primary),
-                  recognizer: NoDeadlineTapGestureRecognizer()
-                    ..onTap = () {
-                      PiliScheme.videoPush(validAv, validBv);
-                    },
+                  recognizer: _track(
+                    NoDeadlineTapGestureRecognizer()
+                      ..onTap = () {
+                        PiliScheme.videoPush(validAv, validBv);
+                      },
+                  ),
                 ),
               )
               ..add(const TextSpan(text: '】'));
@@ -197,19 +251,21 @@ class _SysMsgPageState extends State<SysMsgPage> {
           }
         } else if (matchStr.startsWith('（')) {
           try {
-            final dynId = match[4]!; // check dynId
+            final dynId = match[4]!;
             spanChildren
               ..add(const TextSpan(text: '（'))
               ..add(
                 TextSpan(
                   text: '查看动态',
                   style: TextStyle(color: theme.colorScheme.primary),
-                  recognizer: NoDeadlineTapGestureRecognizer()
-                    ..onTap = () {
-                      PageUtils.pushDynFromId(id: dynId).catchError(
-                        (err) => SmartDialog.showToast(err.toString()),
-                      );
-                    },
+                  recognizer: _track(
+                    NoDeadlineTapGestureRecognizer()
+                      ..onTap = () {
+                        PageUtils.pushDynFromId(id: dynId).catchError(
+                          (err) => SmartDialog.showToast(err.toString()),
+                        );
+                      },
+                  ),
                 ),
               )
               ..add(const TextSpan(text: '）'));
@@ -221,22 +277,33 @@ class _SysMsgPageState extends State<SysMsgPage> {
             TextSpan(
               text: '\u{1F517}网页链接',
               style: TextStyle(color: theme.colorScheme.primary),
-              recognizer: NoDeadlineTapGestureRecognizer()
-                ..onTap = () {
-                  PiliScheme.routePushFromUrl(matchStr);
-                },
+              recognizer: _track(
+                NoDeadlineTapGestureRecognizer()
+                  ..onTap = () {
+                    PiliScheme.routePushFromUrl(matchStr);
+                  },
+              ),
             ),
           );
         }
         return '';
       },
       onNonMatch: (String nonMatchStr) {
-        spanChildren.add(
-          TextSpan(text: nonMatchStr),
-        );
+        spanChildren.add(TextSpan(text: nonMatchStr));
         return '';
       },
     );
     return TextSpan(children: spanChildren);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text.rich(
+      _span,
+      style: TextStyle(
+        fontSize: 14,
+        color: widget.theme.colorScheme.onSurface.withValues(alpha: 0.85),
+      ),
+    );
   }
 }

@@ -100,8 +100,8 @@ class _EmotePanelState extends State<EmotePanel>
                                       ),
                               );
                               if (!isTextEmote) {
+                                // [PATCH PERF-25] 尊重用户 Pref.enableEmoteTooltip 开关，避免强行为所有表情格挂载 OverlayPortal
                                 child = emoteTooltipBuilder(
-                                  enable: true,
                                   size: 70,
                                   colorScheme: theme.colorScheme,
                                   url: item.url,

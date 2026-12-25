@@ -37,15 +37,19 @@ enum AudioNormalization {
     if (volume != null && volume.isNotEmpty) {
       return param.replaceFirstMapped(
         loudnormRegExp,
-        (i) =>
-            'loudnorm=${volume.format(
-              Map.fromEntries(
-                i.group(1)!.split(':').map((item) {
-                  final parts = item.split('=');
-                  return MapEntry(parts[0].toLowerCase(), num.parse(parts[1]));
-                }),
-              ),
-            )}',
+        (i) {
+          final entries = <MapEntry<String, num>>[];
+          for (final item in i.group(1)!.split(':')) {
+            final parts = item.split('=');
+            if (parts.length == 2) {
+              final value = num.tryParse(parts[1]);
+              if (value != null) {
+                entries.add(MapEntry(parts[0].toLowerCase(), value));
+              }
+            }
+          }
+          return 'loudnorm=${volume.format(Map.fromEntries(entries))}';
+        },
       );
     } else {
       return param.replaceFirst(

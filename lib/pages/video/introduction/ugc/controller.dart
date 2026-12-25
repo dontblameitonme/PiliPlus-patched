@@ -90,14 +90,11 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   void onInit() {
     super.onInit();
     final alwaysExpandIntroPanel = Pref.alwaysExpandIntroPanel;
-    expand = RxBool(alwaysExpandIntroPanel);
-    if (!alwaysExpandIntroPanel && Pref.expandIntroPanelH) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!expand.value && !DeviceUtils.size.isPortrait) {
-          expand.toggle();
-        }
-      });
-    }
+    // [PATCH PERF-25] 直接读取当前方向初始化 expand，省去首帧 addPostFrameCallback 二次触发展开
+    expand = RxBool(
+      alwaysExpandIntroPanel ||
+          (Pref.expandIntroPanelH && !DeviceUtils.size.isPortrait),
+    );
     videoDetail.value.title = Get.arguments['title'] ?? '';
   }
 

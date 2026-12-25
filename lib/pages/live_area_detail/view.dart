@@ -101,18 +101,16 @@ class _LiveAreaDetailPageState extends State<LiveAreaDetailPage> {
                           },
                         ),
                       ),
-                      iconButton(
-                        iconSize: 20,
-                        tooltip:
-                            '切换${_controller.showFirstFrame ? '封面' : '首帧'}',
-                        icon: _controller.showFirstFrame
-                            ? const Icon(MdiIcons.alphaFBox)
-                            : const Icon(MdiIcons.image),
-                        onPressed: () {
-                          _controller.showFirstFrame =
-                              !_controller.showFirstFrame;
-                          setState(() {});
-                        },
+                      Obx(
+                        () => iconButton(
+                          iconSize: 20,
+                          tooltip:
+                              '切换${_controller.showFirstFrame.value ? '封面' : '首帧'}',
+                          icon: _controller.showFirstFrame.value
+                              ? const Icon(MdiIcons.alphaFBox)
+                              : const Icon(MdiIcons.image),
+                          onPressed: _controller.showFirstFrame.toggle,
+                        ),
                       ),
                       iconButton(
                         iconSize: 20,

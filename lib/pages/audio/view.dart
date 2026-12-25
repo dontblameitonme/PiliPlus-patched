@@ -130,6 +130,7 @@ class _AudioPageState extends State<AudioPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _controller.pushGate.attachRoute(context);
     _controller.didChangeDependencies(context);
     colorScheme = ColorScheme.of(context);
   }

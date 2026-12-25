@@ -79,13 +79,20 @@ class _RenderVideoHeader extends RenderSliverSingleBoxAdapter {
     required this._ratio,
     required this._isVertical,
     required this._isFullScreen,
-    required this.padding,
+    required this._padding,
     required this._callback,
   });
 
   final VideoHeaderCallback _callback;
 
-  EdgeInsets padding;
+  EdgeInsets _padding;
+  EdgeInsets get padding => _padding;
+  set padding(EdgeInsets value) {
+    if (_padding == value) return;
+    _padding = value;
+    _isDirty = true;
+    markNeedsLayout();
+  }
 
   bool _isDirty = false;
 
@@ -110,23 +117,31 @@ class _RenderVideoHeader extends RenderSliverSingleBoxAdapter {
   set isVertical(bool value) {
     if (_isVertical == value) return;
     _isVertical = value;
+    _isDirty = true;
     markNeedsLayout();
   }
 
   late double _videoHeight;
   late double _minVideoHeight;
   late double _maxVideoHeight;
-  SliverConstraints? _constraints;
+  // [PATCH PERF-25] 仅缓存实际影响高度的几何量，避免因 scrollOffset 变化每滚动像素重算高度并回调
+  double? _lastCrossExtent;
+  double? _lastMainExtent;
+  double? _lastPaddingTop;
   void _initIfNeeded(SliverConstraints constraints) {
-    if (!_isDirty && _constraints == constraints) {
-      _initVideoHeight();
+    final crossExtent = constraints.crossAxisExtent;
+    final mainExtent = constraints.viewportMainAxisExtent + _padding.top;
+    if (!_isDirty &&
+        _lastCrossExtent == crossExtent &&
+        _lastMainExtent == mainExtent &&
+        _lastPaddingTop == _padding.top) {
       return;
     }
 
     _isDirty = false;
-    _constraints = constraints;
-    final crossExtent = constraints.crossAxisExtent;
-    final mainExtent = constraints.viewportMainAxisExtent + padding.top;
+    _lastCrossExtent = crossExtent;
+    _lastMainExtent = mainExtent;
+    _lastPaddingTop = _padding.top;
     final double shortestSide, longestSide;
     if (crossExtent > mainExtent) {
       longestSide = crossExtent;

@@ -103,8 +103,8 @@ class _LiveEmotePanelState extends State<LiveEmotePanel>
                                       widget.onSendEmoticonUnique(e);
                                     }
                                   },
+                                  // [PATCH PERF-25] 尊重用户 Pref.enableEmoteTooltip 开关并降低缩略图 quality 避免大图解码
                                   child: emoteTooltipBuilder(
-                                    enable: true,
                                     size: 70,
                                     colorScheme: theme.colorScheme,
                                     url: e.url,
@@ -118,7 +118,7 @@ class _LiveEmotePanelState extends State<LiveEmotePanel>
                                         width: width,
                                         height: height,
                                         type: ImageType.emote,
-                                        quality: item.pkgType == 3 ? 1 : 80,
+                                        quality: 1,
                                       ),
                                     ),
                                   ),

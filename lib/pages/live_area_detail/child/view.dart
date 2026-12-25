@@ -24,7 +24,7 @@ class LiveAreaChildPage extends StatefulWidget {
 
   final dynamic areaId;
   final dynamic parentAreaId;
-  final bool showFirstFrame;
+  final RxBool showFirstFrame;
 
   @override
   State<LiveAreaChildPage> createState() => _LiveAreaChildPageState();
@@ -42,13 +42,24 @@ class _LiveAreaChildPageState extends State<LiveAreaChildPage>
     colorScheme = ColorScheme.of(context);
   }
 
+  late final String _tag = '${widget.areaId}${widget.parentAreaId}';
+
   @override
   void initState() {
     super.initState();
     _controller = Get.put(
       LiveAreaChildController(widget.areaId, widget.parentAreaId),
-      tag: '${widget.areaId}${widget.parentAreaId}',
+      tag: _tag,
     );
+  }
+
+  @override
+  void dispose() {
+    if (Get.isRegistered<LiveAreaChildController>(tag: _tag) &&
+        identical(Get.find<LiveAreaChildController>(tag: _tag), _controller)) {
+      Get.delete<LiveAreaChildController>(tag: _tag);
+    }
+    super.dispose();
   }
 
   @override
@@ -101,9 +112,11 @@ class _LiveAreaChildPageState extends State<LiveAreaChildPage>
               if (index >= response.length - 4) {
                 _controller.onLoadMore();
               }
-              return LiveCardVApp(
-                item: response[index],
-                showFirstFrame: widget.showFirstFrame,
+              return Obx(
+                () => LiveCardVApp(
+                  item: response[index],
+                  showFirstFrame: widget.showFirstFrame.value,
+                ),
               );
             },
             itemCount: response.length,

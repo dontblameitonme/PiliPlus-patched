@@ -34,6 +34,7 @@ import 'package:PiliPlus/utils/bili_colors.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/color_utils.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
+import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -67,7 +68,8 @@ class UserInfoCard extends StatelessWidget {
   });
 
   final bool isOwner;
-  final int relation;
+  // [PATCH PERF-25] 将 relation 观察下沉到关注按钮内部，避免关注态变化重建整张资料卡
+  final RxInt relation;
   final SpaceCard card;
   final SpaceImages images;
   final VoidCallback onFollow;
@@ -475,66 +477,69 @@ class UserInfoCard extends StatelessWidget {
   }
 
   Column _buildActions(ColorScheme colorScheme) {
-    WidgetStateProperty<Color>? overlayColor_;
-    WidgetStateProperty<Color>? foregroundColor;
-    WidgetStateProperty<Color>? backgroundColor;
-    if (relation != 0) {
-      overlayColor_ = overlayColor(colorScheme.outline);
-      foregroundColor = WidgetStatePropertyAll(colorScheme.outline);
-      backgroundColor = WidgetStatePropertyAll(colorScheme.onInverseSurface);
-    }
-    final follotBtn = FilledButton.tonal(
-      onPressed: !isOwner && relation == -1 ? null : onFollow,
-      style: ButtonStyle(
-        tapTargetSize: .padded,
-        padding: const WidgetStatePropertyAll(.zero),
-        visualDensity: const VisualDensity(vertical: -1.8),
-        overlayColor: overlayColor_,
-        foregroundColor: foregroundColor,
-        backgroundColor: backgroundColor,
-      ),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            if (relation == -1) ...[
-              WidgetSpan(
-                alignment: .middle,
-                child: Icon(
-                  Icons.block,
-                  size: 16,
-                  color: colorScheme.outline,
-                ),
-              ),
-              const TextSpan(text: ' ', style: TextStyle(height: 1)),
-            ] else if (relation != 0 && relation != 128) ...[
-              WidgetSpan(
-                alignment: .middle,
-                child: Icon(
-                  Icons.sort,
-                  size: 16,
-                  color: colorScheme.outline,
-                ),
-              ),
-              const TextSpan(text: ' ', style: TextStyle(height: 1)),
-            ],
-            TextSpan(
-              text: isOwner
-                  ? '编辑资料'
-                  : switch (relation) {
-                      0 || -1 => '关注',
-                      1 => '悄悄关注',
-                      2 => '已关注',
-                      // 3 => '回关',
-                      4 || 6 => '已互关',
-                      128 => '移除黑名单',
-                      -10 => '特别关注', // 该状态码并不是官方状态码
-                      _ => relation.toString(),
-                    },
-            ),
-          ],
+    final follotBtn = Obx(() {
+      final relation = this.relation.value;
+      WidgetStateProperty<Color>? overlayColor_;
+      WidgetStateProperty<Color>? foregroundColor;
+      WidgetStateProperty<Color>? backgroundColor;
+      if (relation != 0) {
+        overlayColor_ = overlayColor(colorScheme.outline);
+        foregroundColor = WidgetStatePropertyAll(colorScheme.outline);
+        backgroundColor = WidgetStatePropertyAll(colorScheme.onInverseSurface);
+      }
+      return FilledButton.tonal(
+        onPressed: !isOwner && relation == -1 ? null : onFollow,
+        style: ButtonStyle(
+          tapTargetSize: .padded,
+          padding: const WidgetStatePropertyAll(.zero),
+          visualDensity: const VisualDensity(vertical: -1.8),
+          overlayColor: overlayColor_,
+          foregroundColor: foregroundColor,
+          backgroundColor: backgroundColor,
         ),
-      ),
-    );
+        child: Text.rich(
+          TextSpan(
+            children: [
+              if (relation == -1) ...[
+                WidgetSpan(
+                  alignment: .middle,
+                  child: Icon(
+                    Icons.block,
+                    size: 16,
+                    color: colorScheme.outline,
+                  ),
+                ),
+                const TextSpan(text: ' ', style: TextStyle(height: 1)),
+              ] else if (relation != 0 && relation != 128) ...[
+                WidgetSpan(
+                  alignment: .middle,
+                  child: Icon(
+                    Icons.sort,
+                    size: 16,
+                    color: colorScheme.outline,
+                  ),
+                ),
+                const TextSpan(text: ' ', style: TextStyle(height: 1)),
+              ],
+              TextSpan(
+                text: isOwner
+                    ? '编辑资料'
+                    : switch (relation) {
+                        0 || -1 => '关注',
+                        1 => '悄悄关注',
+                        2 => '已关注',
+                        // 3 => '回关',
+                        4 || 6 => '已互关',
+                        128 => '移除黑名单',
+                        -10 => '特别关注', // 该状态码并不是官方状态码
+                        _ => relation.toString(),
+                      },
+              ),
+            ],
+          ),
+        ),
+      );
+    });
 
     return Column(
       spacing: 5,
@@ -695,7 +700,10 @@ class UserInfoCard extends StatelessWidget {
                     height: kHeaderHeight,
                     gaplessPlayback: true,
                     alignment: Alignment(0.0, img.dy),
-                    imageUrl: ImageUtils.thumbnailUrl(img.header),
+                    imageUrl: ImageUtils.thumbnailUrl(
+                      img.header,
+                      height: kHeaderHeight.cacheSize(context),
+                    ),
                     fadeInDuration: const Duration(milliseconds: 120),
                     fadeOutDuration: const Duration(milliseconds: 120),
                     placeholder: (_, _) =>
@@ -751,7 +759,10 @@ class UserInfoCard extends StatelessWidget {
           alignment: alignment,
           height: kHeaderHeight,
           gaplessPlayback: true,
-          imageUrl: ImageUtils.thumbnailUrl(imgUrl),
+          imageUrl: ImageUtils.thumbnailUrl(
+            imgUrl,
+            height: kHeaderHeight.cacheSize(context),
+          ),
           placeholder: (_, _) =>
               const SizedBox(width: .infinity, height: kHeaderHeight),
           color: filter
@@ -798,7 +809,10 @@ class UserInfoCard extends StatelessWidget {
               height: 20,
               isCacheWidth: false,
               gaplessPlayback: true,
-              imageUrl: ImageUtils.thumbnailUrl(icon),
+              imageUrl: ImageUtils.thumbnailUrl(
+                icon,
+                height: 20.cacheSize(context),
+              ),
               fadeInDuration: .zero,
               fadeOutDuration: .zero,
             ),

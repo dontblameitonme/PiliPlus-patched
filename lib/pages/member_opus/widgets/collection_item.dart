@@ -122,7 +122,9 @@ class OpusCollectionItem extends StatelessWidget {
               children: [
                 AspectRatio(
                   aspectRatio: _kOpusChildRatio,
-                  child: NetworkImgLayer.adaptive(
+                  child: NetworkImgLayer(
+                    width: 144,
+                    height: 144 / _kOpusChildRatio,
                     src: item.coverPic,
                     borderRadius: const .vertical(top: .circular(6)),
                   ),

@@ -20,6 +20,7 @@ class CreateReservePage extends StatefulWidget {
 }
 
 class _CreateReservePageState extends State<CreateReservePage> {
+  final String _tag = Utils.generateRandomString(6);
   late final CreateReserveController _controller;
   late TextStyle _leadingStyle;
 
@@ -28,8 +29,14 @@ class _CreateReservePageState extends State<CreateReservePage> {
     super.initState();
     _controller = Get.put(
       CreateReserveController(widget.sid),
-      tag: Utils.generateRandomString(6),
+      tag: _tag,
     );
+  }
+
+  @override
+  void dispose() {
+    Get.delete<CreateReserveController>(tag: _tag);
+    super.dispose();
   }
 
   @override

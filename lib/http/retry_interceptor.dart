@@ -57,18 +57,34 @@ class RetryInterceptor extends Interceptor {
         case DioExceptionType.sendTimeout:
         case DioExceptionType.unknown:
           if ((err.requestOptions.extra['_rt'] ??= 0) < _count &&
+              err.requestOptions.cancelToken?.isCancelled != true &&
               err.error
                   is! TransportConnectionException // 网络中断, 此时请求可能已经被服务器所接收
                   ) {
-            Timer(
+            final cancelToken = err.requestOptions.cancelToken;
+            // [PATCH BUG-22] 重试定时器响应 cancelToken，避免页面取消请求后仍继续重试
+            late final Timer timer;
+            timer = Timer(
               Duration(
                 milliseconds: ++err.requestOptions.extra['_rt'] * _delay,
               ),
-              () => _client
-                  .fetch(err.requestOptions)
-                  .then(handler.resolve)
-                  .onError<DioException>((error, _) => handler.reject(error)),
+              () {
+                if (cancelToken?.isCancelled == true) {
+                  handler.next(err);
+                  return;
+                }
+                _client
+                    .fetch(err.requestOptions)
+                    .then(handler.resolve)
+                    .onError<DioException>((error, _) => handler.reject(error));
+              },
             );
+            cancelToken?.whenCancel.then((_) {
+              if (timer.isActive) {
+                timer.cancel();
+                handler.next(err);
+              }
+            });
           } else {
             handler.next(err);
           }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:PiliPlus/common/widgets/defer_until_route_settled.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/disabled_icon.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
@@ -30,6 +31,8 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final _tag = Utils.generateRandomString(6);
   late final SSearchController _searchController;
+  // [PATCH PERF-25] 等推页动画结束后再聚焦输入框，避免软键盘在转场中途弹出挤压布局
+  final PushTransitionGate _pushGate = PushTransitionGate();
   late ThemeData theme;
   late bool isPortrait;
 
@@ -42,6 +45,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   // [PATCH BUG-18]
   void dispose() {
+    _pushGate.dispose();
     Get.delete<SSearchController>(tag: _tag);
     super.dispose();
   }
@@ -51,6 +55,12 @@ class _SearchPageState extends State<SearchPage> {
     super.didChangeDependencies();
     theme = Theme.of(context);
     isPortrait = MediaQuery.isPortraitOf(context);
+    if (!_pushGate.isSettled) {
+      _pushGate.attachRoute(context);
+      _pushGate.waitSettled().then((_) {
+        if (mounted) _searchController.searchFocusNode.requestFocus();
+      });
+    }
   }
 
   @override
@@ -122,7 +132,6 @@ class _SearchPageState extends State<SearchPage> {
       const SizedBox(width: 10),
     ],
     title: TextField(
-      autofocus: true,
       focusNode: _searchController.searchFocusNode,
       controller: _searchController.controller,
       textInputAction: TextInputAction.search,

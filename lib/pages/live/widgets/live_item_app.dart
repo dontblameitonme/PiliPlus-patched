@@ -6,6 +6,7 @@ import 'package:PiliPlus/models_new/live/live_feed_index/card_data_list_item.dar
 import 'package:PiliPlus/models_new/live/live_feed_index/feedback.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -46,7 +47,9 @@ class LiveCardVApp extends StatelessWidget {
                   children: [
                     AspectRatio(
                       aspectRatio: Style.aspectRatio,
-                      child: NetworkImgLayer.adaptive(
+                      child: NetworkImgLayer(
+                        width: Grid.smallCardWidth,
+                        height: Grid.smallCardWidth / Style.aspectRatio,
                         src: showFirstFrame ? item.systemCover : item.cover,
                         borderRadius: const .vertical(top: .circular(12)),
                       ),

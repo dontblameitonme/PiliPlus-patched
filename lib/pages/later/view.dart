@@ -62,6 +62,7 @@ class _LaterPageState extends State<LaterPage>
 
   @override
   Widget build(BuildContext context) {
+    // [PATCH PERF-25] 将计数 Obx 下沉至单个 Tab，避免任意 Tab 计数变化重建整页 SimpleScaffold/TabBarView
     return Obx(
       () {
         final enableMultiSelect = _baseCtr.enableMultiSelect.value;
@@ -90,12 +91,17 @@ class _LaterPageState extends State<LaterPage>
                     // isScrollable: true,
                     // tabAlignment: TabAlignment.start,
                     controller: _tabController,
-                    tabs: LaterViewType.values.map((item) {
-                      final count = _baseCtr.counts[item.index];
-                      return Tab(
-                        text: '${item.title}${count != -1 ? '($count)' : ''}',
-                      );
-                    }).toList(),
+                    tabs: LaterViewType.values
+                        .map(
+                          (item) => Obx(() {
+                            final count = _baseCtr.counts[item.index];
+                            return Tab(
+                              text:
+                                  '${item.title}${count != -1 ? '($count)' : ''}',
+                            );
+                          }),
+                        )
+                        .toList(),
                     onTap: (_) {
                       if (!_tabController.indexIsChanging) {
                         currCtr().scrollController.animToTop();

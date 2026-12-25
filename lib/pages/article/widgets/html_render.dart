@@ -1,6 +1,6 @@
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
 import 'package:PiliPlus/models/common/image_preview_type.dart';
+import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
@@ -54,10 +54,14 @@ Widget htmlRender({
               width: size,
               height: size,
               gaplessPlayback: true,
-              imageUrl: ImageUtils.thumbnailUrl(imgUrl, quality: 60),
-              fadeInDuration: const Duration(milliseconds: 120),
-              fadeOutDuration: const Duration(milliseconds: 120),
-              placeholder: (context, url) => Image.asset(Assets.loading),
+              // [PATCH PERF-25] 传入物理像素尺寸，并移除 120ms 淡入与 Assets.loading 占位
+              imageUrl: ImageUtils.thumbnailUrl(
+                imgUrl,
+                quality: 60,
+                height: size.cacheSize(context),
+              ),
+              fadeInDuration: Duration.zero,
+              placeholder: (_, _) => const SizedBox(width: size, height: size),
             );
           }
           return GestureDetector(
@@ -70,9 +74,12 @@ Widget htmlRender({
               child: CachedNetworkImage(
                 gaplessPlayback: true,
                 imageUrl: ImageUtils.thumbnailUrl(imgUrl, quality: 60),
-                fadeInDuration: const Duration(milliseconds: 120),
-                fadeOutDuration: const Duration(milliseconds: 120),
-                placeholder: (context, url) => Image.asset(Assets.loading),
+                fadeInDuration: Duration.zero,
+                placeholder: (context, url) => ColoredBox(
+                  color: ColorScheme.of(
+                    context,
+                  ).onInverseSurface.withValues(alpha: 0.4),
+                ),
               ),
             ),
           );

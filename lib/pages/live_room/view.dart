@@ -284,16 +284,18 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         ),
         danmuWidget: !needDm
             ? null
-            : AnimatedOpacity(
-                opacity: plPlayerController.enableShowLiveDanmaku.value
-                    ? plPlayerController.danmakuOpacity.value
-                    : 0,
-                duration: const Duration(milliseconds: 100),
-                child: LiveDanmaku(
-                  liveRoomController: liveController,
-                  plPlayerController: plPlayerController,
-                  isFullScreen: isFullScreen,
-                  isPipMode: isPipMode,
+            : Obx(
+                () => AnimatedOpacity(
+                  opacity: plPlayerController.enableShowLiveDanmaku.value
+                      ? plPlayerController.danmakuOpacity.value
+                      : 0,
+                  duration: const Duration(milliseconds: 100),
+                  child: LiveDanmaku(
+                    liveRoomController: liveController,
+                    plPlayerController: plPlayerController,
+                    isFullScreen: isFullScreen,
+                    isPipMode: isPipMode,
+                  ),
                 ),
               ),
       );
@@ -312,13 +314,14 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         !plPlayerController.isDesktopPip) {
       liveController.fsSC.value = null;
     }
-    Widget player = Obx(
-      () => LivePlayerLayout(
-        scWidth: fullScreenSCWidth,
-        padding: padding.left,
-        player: _playerBuilder(alignment, needDm, isPipMode),
-        sc: liveController.enableFSSC && isFullScreen ? _buildFSSC() : null,
-      ),
+    // [PATCH PERF-25] 收窄 Obx 范围，避免弹幕开关/透明度/SC 变化重建整棵 PLVideoPlayer
+    Widget player = LivePlayerLayout(
+      scWidth: fullScreenSCWidth,
+      padding: padding.left,
+      player: Obx(() => _playerBuilder(alignment, needDm, isPipMode)),
+      sc: liveController.enableFSSC && isFullScreen
+          ? Obx(() => _buildFSSC() ?? const SizedBox.shrink())
+          : null,
     );
     if (kDebugMode && liveController.enableFSSC) {
       player = Stack(
@@ -367,27 +370,29 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     final item = liveController.fsSC.value;
     if (item == null) return null;
 
-    Widget child = ExtraHitTestStack(
-      clipBehavior: .none,
-      children: [
-        SuperChatCard(
-          item: item,
-          onRemove: () => liveController.fsSC.value = null,
-          onReport: () => liveController.reportSC(item),
-        ),
-        Positioned(
-          right: -6,
-          top: -6,
-          child: iconButton(
-            size: 24,
-            iconSize: 14,
-            bgColor: const Color(0xEEFFFFFF),
-            iconColor: Colors.black54,
-            icon: const Icon(Icons.clear),
-            onPressed: () => liveController.fsSC.value = null,
+    Widget child = RepaintBoundary(
+      child: ExtraHitTestStack(
+        clipBehavior: .none,
+        children: [
+          SuperChatCard(
+            item: item,
+            onRemove: () => liveController.fsSC.value = null,
+            onReport: () => liveController.reportSC(item),
           ),
-        ),
-      ],
+          Positioned(
+            right: -6,
+            top: -6,
+            child: iconButton(
+              size: 24,
+              iconSize: 14,
+              bgColor: const Color(0xEEFFFFFF),
+              iconColor: Colors.black54,
+              icon: const Icon(Icons.clear),
+              onPressed: () => liveController.fsSC.value = null,
+            ),
+          ),
+        ],
+      ),
     );
     if (liveController.fsSCOpacity != 1.0) {
       child = Opacity(
@@ -410,13 +415,13 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         liveController.roomInfoH5.value?.roomInfo?.appBackground;
 
     if (appBackground != null && appBackground.isNotEmpty) {
-      return Opacity(
-        opacity: 0.6,
-        child: CachedNetworkImage(
-          fit: .cover,
-          gaplessPlayback: true,
-          imageUrl: ImageUtils.safeThumbnailUrl(appBackground, quality: 60),
-        ),
+      // [PATCH PERF-25] 使用 BlendMode.modulate 代替 Opacity(0.6)，避免全屏背景离屏 saveLayer
+      return CachedNetworkImage(
+        fit: .cover,
+        gaplessPlayback: true,
+        color: const Color.fromRGBO(255, 255, 255, 0.6),
+        colorBlendMode: BlendMode.modulate,
+        imageUrl: ImageUtils.safeThumbnailUrl(appBackground, quality: 60),
       );
     } else {
       return ResizedImage.asset(

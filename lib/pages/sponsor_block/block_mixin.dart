@@ -36,7 +36,9 @@ mixin BlockConfigMixin {
 }
 
 mixin BlockMixin on GetxController {
+  // [PATCH BUG-22] 修正并发/全局节流/过期下标/除零/重复段与销毁未复位等问题
   int? _lastBlockPos;
+  int _blockEpoch = 0;
   BlockConfigMixin get blockConfig;
   StreamSubscription<Duration>? _blockListener;
   StreamSubscription<Duration>? get blockListener => _blockListener;
@@ -81,8 +83,13 @@ mixin BlockMixin on GetxController {
     if (isClosed) return;
     if (_segmentList.isNotEmpty) {
       _blockListener?.cancel();
-      await player?.stream.buffer.first;
-      if (isClosed) return;
+      final epoch = _blockEpoch;
+      try {
+        await player?.stream.buffer.first;
+      } catch (_) {
+        return;
+      }
+      if (isClosed || epoch != _blockEpoch) return;
       _blockListener = player?.stream.position.listen(_onPosChanged);
     }
   }
@@ -134,7 +141,10 @@ mixin BlockMixin on GetxController {
 
     if (list.isNotEmpty) {
       try {
-        final duration = list.first.videoDuration ?? timeLength!;
+        final duration = list.first.videoDuration ?? timeLength;
+        if (duration == null || duration <= 0) return;
+        _segmentList.clear();
+        segmentProgressList.clear();
         // segmentList
         _segmentList.addAll(
           list
@@ -194,16 +204,18 @@ mixin BlockMixin on GetxController {
 
   void onRemoveItem(int index, Object item) {
     EasyThrottle.throttle(
-      'onRemoveItem',
+      'onRemoveItem_$hashCode',
       const Duration(milliseconds: 500),
       () {
         try {
-          listData.removeAt(index);
+          final actualIndex = listData.indexOf(item);
+          if (actualIndex == -1) return;
+          listData.removeAt(actualIndex);
           if (listData.isEmpty) {
             _stopSkipTimer();
           }
           listKey.currentState?.removeItem(
-            index,
+            actualIndex,
             (context, animation) => buildItem(item, animation),
           );
         } catch (_) {}
@@ -444,6 +456,7 @@ mixin BlockMixin on GetxController {
   }
 
   void resetBlock() {
+    _blockEpoch++;
     cancelBlockListener();
     _lastBlockPos = null;
     videoLabel?.value = '';
@@ -479,9 +492,7 @@ mixin BlockMixin on GetxController {
   @override
   void onClose() {
     _stopSkipTimer();
-    if (blockConfig.enableBlock) {
-      resetBlock();
-    }
+    resetBlock();
     super.onClose();
   }
 }

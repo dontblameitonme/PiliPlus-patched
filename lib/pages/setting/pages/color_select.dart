@@ -192,7 +192,9 @@ class _ColorSelectPageState extends State<ColorSelectPage> {
         children: [
           Builder(
             builder: (context) {
-              final isCurr = currentColor > colorThemeTypes.length;
+              // [PATCH BUG-22] 修复 currentColor == colorThemeTypes.length 时的越界 RangeError
+              final isCurr =
+                  currentColor >= colorThemeTypes.length || currentColor < 0;
               final color = isCurr
                   ? Color(currentColor)
                   : colorThemeTypes[currentColor].color;

@@ -13,7 +13,7 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
 
   RcmdVideoItemAppModel.fromJson(Map<String, dynamic> json) {
     aid = json['player_args']?['aid'] ?? parseIntOrNull(json['param']);
-    bvid = json['bvid'] ?? IdUtils.av2bv(aid!);
+    bvid = json['bvid'] ?? (aid != null ? IdUtils.av2bv(aid!) : null);
     cid = json['player_args']?['cid'];
     cover = json['cover'];
     stat = RcmdStat.fromJson(json);
@@ -37,7 +37,7 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
     // 如果是，就无需再显示推荐原因，交由view统一处理即可
     if (isFollowed) rcmdReason = null;
 
-    param = int.parse(json['param']);
+    param = parseIntOrNull(json['param']) ?? aid ?? 0;
     uri = json['uri'];
     talkBack = json['talk_back'];
 

@@ -84,65 +84,16 @@ class LiveRoomChatPanel extends StatelessWidget {
                     }
                   }
                 }
-                return Align(
-                  alignment: Alignment.centerLeft,
-                  child: Builder(
-                    builder: (itemContext) {
-                      return Container(
-                        padding: const .symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: const .all(.circular(14)),
-                        ),
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              if (item.extra.mid == liveRoomController.ruid)
-                                const WidgetSpan(
-                                  child: Padding(
-                                    padding: .only(right: 4),
-                                    child: PBadge(
-                                      text: '主播',
-                                      isStack: false,
-                                      type: .line_primary,
-                                    ),
-                                  ),
-                                ),
-                              ?medal,
-                              TextSpan(
-                                text: '${item.name}: ',
-                                style: TextStyle(
-                                  color: nameColor,
-                                  fontSize: 14,
-                                ),
-                                recognizer: item.extra.mid == 0
-                                    ? null
-                                    : (NoDeadlineTapGestureRecognizer()
-                                        ..onTapUp = (e) => _showMsgMenu(
-                                          context,
-                                          itemContext,
-                                          e,
-                                          item,
-                                        )),
-                              ),
-                              if (item.reply case final reply?)
-                                TextSpan(
-                                  text: '@${reply.name} ',
-                                  style: TextStyle(
-                                    color: primary,
-                                    fontSize: 14,
-                                  ),
-                                  recognizer: NoDeadlineTapGestureRecognizer()
-                                    ..onTap = () =>
-                                        Get.toNamed('/member?mid=${reply.mid}'),
-                                ),
-                              _buildMsg(devicePixelRatio, item),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                return _DanmakuMsgItem(
+                  bg: bg,
+                  nameColor: nameColor,
+                  primary: primary,
+                  medal: medal,
+                  item: item,
+                  ruid: liveRoomController.ruid,
+                  msgSpan: _buildMsg(devicePixelRatio, item),
+                  onShowMenu: (itemContext, details) =>
+                      _showMsgMenu(context, itemContext, details, item),
                 );
               }
               if (item is SuperChatItem) {
@@ -402,5 +353,125 @@ class LiveRoomChatPanel extends StatelessWidget {
           ..scrollToBottom();
       }
     });
+  }
+}
+
+// [PATCH BUG-22] 管理并释放直播聊天项中的 NoDeadlineTapGestureRecognizer，避免弹幕流泄漏
+class _DanmakuMsgItem extends StatefulWidget {
+  const _DanmakuMsgItem({
+    required this.bg,
+    required this.nameColor,
+    required this.primary,
+    required this.medal,
+    required this.item,
+    required this.ruid,
+    required this.msgSpan,
+    required this.onShowMenu,
+  });
+
+  final Color bg;
+  final Color nameColor;
+  final Color primary;
+  final WidgetSpan? medal;
+  final DanmakuMsg item;
+  final int? ruid;
+  final InlineSpan msgSpan;
+  final void Function(BuildContext itemContext, TapUpDetails details) onShowMenu;
+
+  @override
+  State<_DanmakuMsgItem> createState() => _DanmakuMsgItemState();
+}
+
+class _DanmakuMsgItemState extends State<_DanmakuMsgItem> {
+  NoDeadlineTapGestureRecognizer? _nameRecognizer;
+  NoDeadlineTapGestureRecognizer? _replyRecognizer;
+
+  void _syncRecognizers() {
+    if (widget.item.extra.mid == 0) {
+      _nameRecognizer?.dispose();
+      _nameRecognizer = null;
+    } else {
+      _nameRecognizer ??= NoDeadlineTapGestureRecognizer();
+      _nameRecognizer!.onTapUp = (e) => widget.onShowMenu(context, e);
+    }
+    final reply = widget.item.reply;
+    if (reply == null) {
+      _replyRecognizer?.dispose();
+      _replyRecognizer = null;
+    } else {
+      _replyRecognizer ??= NoDeadlineTapGestureRecognizer();
+      _replyRecognizer!.onTap = () => Get.toNamed('/member?mid=${reply.mid}');
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRecognizers();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DanmakuMsgItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncRecognizers();
+  }
+
+  @override
+  void dispose() {
+    _nameRecognizer?.dispose();
+    _replyRecognizer?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final reply = item.reply;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const .symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: widget.bg,
+          borderRadius: const .all(.circular(14)),
+        ),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              if (item.extra.mid == widget.ruid)
+                const WidgetSpan(
+                  child: Padding(
+                    padding: .only(right: 4),
+                    child: PBadge(
+                      text: '主播',
+                      isStack: false,
+                      type: .line_primary,
+                    ),
+                  ),
+                ),
+              ?widget.medal,
+              TextSpan(
+                text: '${item.name}: ',
+                style: TextStyle(
+                  color: widget.nameColor,
+                  fontSize: 14,
+                ),
+                recognizer: _nameRecognizer,
+              ),
+              if (reply != null)
+                TextSpan(
+                  text: '@${reply.name} ',
+                  style: TextStyle(
+                    color: widget.primary,
+                    fontSize: 14,
+                  ),
+                  recognizer: _replyRecognizer,
+                ),
+              widget.msgSpan,
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

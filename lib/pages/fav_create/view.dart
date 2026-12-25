@@ -1,5 +1,6 @@
 import 'dart:io' show File;
 
+import 'package:PiliPlus/common/widgets/defer_until_route_settled.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
@@ -37,6 +38,10 @@ class _CreateFavPageState extends State<CreateFavPage> {
   bool _isPublic = false;
   late final _imagePicker = ImagePicker();
   String? _errMsg;
+  bool _loaded = false;
+  // [PATCH PERF-25] 延迟聚焦避免创建收藏夹推页时键盘同步弹出卡顿
+  final FocusNode _titleFocusNode = FocusNode();
+  final PushTransitionGate _pushGate = PushTransitionGate();
 
   late ColorScheme colorScheme;
 
@@ -44,6 +49,12 @@ class _CreateFavPageState extends State<CreateFavPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     colorScheme = ColorScheme.of(context);
+    if (_mediaId == null && !_pushGate.isSettled) {
+      _pushGate.attachRoute(context);
+      _pushGate.waitSettled().then((_) {
+        if (mounted) _titleFocusNode.requestFocus();
+      });
+    }
   }
 
   @override
@@ -60,11 +71,13 @@ class _CreateFavPageState extends State<CreateFavPage> {
   void _getFolderInfo() {
     _errMsg = null;
     FavHttp.favFolderInfo(mediaId: _mediaId).then((res) {
+      if (!mounted) return;
       if (res case Success(:final response)) {
         _titleController.text = response.title;
         _introController.text = response.intro ?? '';
         _isPublic = BiliUtils.isPublicFav(response.attr);
         _cover = response.cover;
+        _loaded = true;
       } else {
         _errMsg = res.toString();
       }
@@ -74,6 +87,8 @@ class _CreateFavPageState extends State<CreateFavPage> {
 
   @override
   void dispose() {
+    _pushGate.dispose();
+    _titleFocusNode.dispose();
     _titleController.dispose();
     _introController.dispose();
     super.dispose();
@@ -115,7 +130,7 @@ class _CreateFavPageState extends State<CreateFavPage> {
         ],
       ),
       body: _mediaId != null
-          ? _titleController.text.isNotEmpty
+          ? _loaded
                 ? _buildBody()
                 : _errMsg?.isNotEmpty == true
                 ? scrollErrorWidget(errMsg: _errMsg, onReload: _getFolderInfo)
@@ -283,7 +298,7 @@ class _CreateFavPageState extends State<CreateFavPage> {
                     ),
                     Expanded(
                       child: TextField(
-                        autofocus: true,
+                        focusNode: _titleFocusNode,
                         controller: _titleController,
                         style: const TextStyle(fontSize: 14),
                         inputFormatters: [

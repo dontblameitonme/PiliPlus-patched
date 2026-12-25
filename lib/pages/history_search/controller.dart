@@ -33,9 +33,11 @@ class HistorySearchController
       account: account,
     );
     if (res.isSuccess) {
-      loadingState
-        ..value.data!.removeAt(index)
-        ..refresh();
+      final list = loadingState.value.dataOrNull;
+      if (list != null) {
+        list.removeWhere((e) => e.kid == kid && e.history.business == business);
+        loadingState.refresh();
+      }
       SmartDialog.showToast('已删除');
     } else {
       res.toast();

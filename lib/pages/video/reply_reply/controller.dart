@@ -229,6 +229,7 @@ class VideoReplyReplyController extends ReplyController
     assert(index != -1 || replyItem.root == replyItem.id);
 
     if (await _sendReply(replyItem) case final replyInfo?) {
+      listRevision++;
       loadingState
         ..value.dataOrNull?.insert(index + 1, replyInfo)
         ..refresh();

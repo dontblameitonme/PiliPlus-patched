@@ -17,6 +17,9 @@ class MemberSearchController extends GetxController
   final RxBool hasData = false.obs;
   final RxList<int> counts = <int>[-1, -1].obs;
 
+  // [PATCH BUG-22] 记录子控制器随机 tag 并在 onClose 显式 delete
+  late final String _arcTag = Utils.generateRandomString(8);
+  late final String _dynTag = Utils.generateRandomString(8);
   late final MemberSearchChildController arcCtr;
   late final MemberSearchChildController dynCtr;
 
@@ -28,11 +31,11 @@ class MemberSearchController extends GetxController
     tabController = TabController(vsync: this, length: 2);
     arcCtr = Get.put(
       MemberSearchChildController(this, MemberSearchType.archive),
-      tag: Utils.generateRandomString(8),
+      tag: _arcTag,
     );
     dynCtr = Get.put(
       MemberSearchChildController(this, MemberSearchType.dynamic),
-      tag: Utils.generateRandomString(8),
+      tag: _dynTag,
     );
   }
 
@@ -61,6 +64,8 @@ class MemberSearchController extends GetxController
 
   @override
   void onClose() {
+    Get.delete<MemberSearchChildController>(tag: _arcTag);
+    Get.delete<MemberSearchChildController>(tag: _dynTag);
     focusNode.dispose();
     tabController.dispose();
     editingController.dispose();

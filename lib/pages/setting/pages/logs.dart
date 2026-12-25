@@ -21,6 +21,25 @@ import 'package:material_ui/material_ui.dart';
 
 const _snackBarDisplayDuration = Duration(seconds: 1);
 
+// [PATCH PERF-25] 将日志 JSON 逐行反序列化移入后台 Isolate，避免打开日志页掉帧
+List<Report> _parseLogLines(List<String> lines) {
+  return lines.reversed.map((i) {
+    try {
+      return Report.fromJson(jsonDecode(i));
+    } catch (e, s) {
+      return Report(
+        'Parse log failed: $e\n\n\n$i',
+        s,
+        DateTime.now(),
+        const {},
+        const {},
+        const {},
+        null,
+      );
+    }
+  }).toList();
+}
+
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
 
@@ -32,12 +51,20 @@ class _LogsPageState extends State<LogsPage> {
   List<_ExpandedItem<Report>> logsContent = [];
   _ExpandedItem<_DeviceInfo>? _deviceInfo;
   late bool enableLog = Pref.enableLog;
+  int _loadGen = 0;
+  Timer? _debugErrorTimer;
 
   @override
   void initState() {
     _initDeviceInfo();
     getLog();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _debugErrorTimer?.cancel();
+    super.dispose();
   }
 
   void _initDeviceInfo() {
@@ -51,28 +78,14 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   Future<void> getLog() async {
+    final gen = ++_loadGen;
     final logsPath = await LoggerUtils.getLogsPath();
-    logsContent = (await logsPath.readAsLines()).reversed.map((i) {
-      try {
-        final log = Report.fromJson(jsonDecode(i));
-        return _ExpandedItem(log);
-      } catch (e, s) {
-        return _ExpandedItem(
-          Report(
-            'Parse log failed: $e\n\n\n$i',
-            s,
-            DateTime.now(),
-            const {},
-            const {},
-            const {},
-            null,
-          ),
-        );
-      }
-    }).toList();
-    if (mounted) {
-      setState(() {});
-    }
+    final lines = await logsPath.readAsLines();
+    if (!mounted || gen != _loadGen) return;
+    final reports = await compute(_parseLogLines, lines);
+    if (!mounted || gen != _loadGen) return;
+    logsContent = reports.map(_ExpandedItem.new).toList();
+    setState(() {});
   }
 
   void copyLogs() {
@@ -91,6 +104,7 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   Future<void> clearLogs() async {
+    _loadGen++;
     if (await LoggerUtils.clearLogs()) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -115,16 +129,20 @@ class _LogsPageState extends State<LogsPage> {
             itemBuilder: (_) => [
               if (kDebugMode)
                 PopupMenuItem(
-                  onTap: () => Timer.periodic(
-                    const Duration(milliseconds: 3500),
-                    (timer) {
-                      Utils.reportError('Manual', StackTrace.current);
-                      if (timer.tick > 3) {
-                        timer.cancel();
-                        if (mounted) getLog();
-                      }
-                    },
-                  ),
+                  onTap: () {
+                    _debugErrorTimer?.cancel();
+                    _debugErrorTimer = Timer.periodic(
+                      const Duration(milliseconds: 3500),
+                      (timer) {
+                        Utils.reportError('Manual', StackTrace.current);
+                        if (timer.tick > 3) {
+                          timer.cancel();
+                          _debugErrorTimer = null;
+                          if (mounted) getLog();
+                        }
+                      },
+                    );
+                  },
                   child: const Text('引发错误'),
                 ),
               PopupMenuItem(

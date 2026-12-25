@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/models_new/space/space_shop/item.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:get/get.dart';
@@ -32,7 +33,9 @@ class MemberShopItem extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: 1,
-              child: NetworkImgLayer.adaptive(
+              child: NetworkImgLayer(
+                width: Grid.smallCardWidth,
+                height: Grid.smallCardWidth,
                 src: item.cover?.url,
                 borderRadius: const .vertical(top: .circular(6)),
               ),

@@ -19,19 +19,41 @@ class LiveSearchController extends GetxController
   final RxBool hasData = false.obs;
   final RxList<int> counts = <int>[-1, -1].obs;
 
+  // [PATCH BUG-22] 记录子控制器随机 tag 并在 onClose 显式 delete；submit 时按当前 Tab 触发加载避免双并发
+  late final String _roomTag = Utils.generateRandomString(8);
+  late final String _userTag = Utils.generateRandomString(8);
   late final roomCtr = Get.put(
     LiveSearchChildController(this, LiveSearchType.room),
-    tag: Utils.generateRandomString(8),
+    tag: _roomTag,
   );
   late final userCtr = Get.put(
     LiveSearchChildController(this, LiveSearchType.user),
-    tag: Utils.generateRandomString(8),
+    tag: _userTag,
   );
+
+  bool _roomDirty = false;
+  bool _userDirty = false;
 
   @override
   void onInit() {
     super.onInit();
-    tabController = TabController(vsync: this, length: 2);
+    tabController = TabController(vsync: this, length: 2)
+      ..addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (!hasData.value) return;
+    if (tabController.index == 0 && _roomDirty) {
+      _roomDirty = false;
+      roomCtr
+        ..scrollController.jumpToTop()
+        ..onReload();
+    } else if (tabController.index == 1 && _userDirty) {
+      _userDirty = false;
+      userCtr
+        ..scrollController.jumpToTop()
+        ..onReload();
+    }
   }
 
   void onClear() {
@@ -51,21 +73,32 @@ class LiveSearchController extends GetxController
         PageUtils.toLiveRoom(int.parse(editingController.text));
       } else {
         hasData.value = true;
-        roomCtr
-          ..scrollController.jumpToTop()
-          ..onReload();
-        userCtr
-          ..scrollController.jumpToTop()
-          ..onReload();
+        if (tabController.index == 0) {
+          _roomDirty = false;
+          _userDirty = true;
+          roomCtr
+            ..scrollController.jumpToTop()
+            ..onReload();
+        } else {
+          _userDirty = false;
+          _roomDirty = true;
+          userCtr
+            ..scrollController.jumpToTop()
+            ..onReload();
+        }
       }
     }
   }
 
   @override
   void onClose() {
+    Get.delete<LiveSearchChildController>(tag: _roomTag);
+    Get.delete<LiveSearchChildController>(tag: _userTag);
     editingController.dispose();
     focusNode.dispose();
-    tabController.dispose();
+    tabController
+      ..removeListener(_onTabChanged)
+      ..dispose();
     super.onClose();
   }
 }

@@ -15,17 +15,24 @@ class RuleFilter {
         count ?? dmFilterString.length + dmRegExp.length + dmUid.length;
   }
 
+  // [PATCH BUG-22] 跳过非法正则表达式，避免单条坏规则导致启动读取 Hive 失败或页面 dispose 崩溃
+  static List<RegExp> compileRegExpList(Iterable<String> patterns) {
+    final result = <RegExp>[];
+    for (final raw in patterns) {
+      try {
+        final pattern = _regExp.matchAsPrefix(raw)?.group(1) ?? raw;
+        result.add(RegExp(pattern, caseSensitive: false));
+      } on FormatException {
+        // Skip invalid user/server regex rule.
+      }
+    }
+    return result;
+  }
+
   RuleFilter.fromRuleTypeEntries(List<List<SimpleRule>> rules) {
     dmFilterString = rules[0].map((e) => e.filter).toList();
 
-    dmRegExp = rules[1]
-        .map(
-          (e) => RegExp(
-            _regExp.matchAsPrefix(e.filter)?.group(1) ?? e.filter,
-            caseSensitive: false,
-          ),
-        )
-        .toList();
+    dmRegExp = compileRegExpList(rules[1].map((e) => e.filter));
 
     dmUid = rules[2].map((e) => e.filter).toSet();
 

@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/models/common/stat_type.dart';
 import 'package:PiliPlus/models_new/space/space_opus/item.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,7 +31,9 @@ class SpaceOpusItem extends StatelessWidget {
                 children: [
                   AspectRatio(
                     aspectRatio: item.cover!.ratio,
-                    child: NetworkImgLayer.adaptive(
+                    child: NetworkImgLayer(
+                      width: Grid.smallCardWidth,
+                      height: Grid.smallCardWidth / item.cover!.ratio,
                       quality: 60,
                       src: item.cover!.url,
                       borderRadius: const .vertical(top: .circular(6)),

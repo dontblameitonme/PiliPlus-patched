@@ -59,11 +59,12 @@ class _SearchTrendingPageState extends State<SearchTrendingPage> {
           final scrollRatio = _scrollRatio.value;
           final flag = _isCentered || scrollRatio >= 0.5;
           return AppBar(
-            title: Opacity(
-              opacity: scrollRatio,
-              child: Text(
-                'bilibili热搜',
-                style: flag ? null : const TextStyle(color: Colors.white),
+            // [PATCH PERF-25] 滚动渐变直接调节文字颜色 alpha，避免 AppBar 每帧 Opacity saveLayer
+            title: Text(
+              'bilibili热搜',
+              style: TextStyle(
+                color: (flag ? colorScheme.onSurface : Colors.white)
+                    .withValues(alpha: scrollRatio),
               ),
             ),
             backgroundColor: colorScheme.surface.withValues(alpha: scrollRatio),
@@ -177,7 +178,10 @@ class _SearchTrendingPageState extends State<SearchTrendingPage> {
                         height: 16,
                         isCacheWidth: false,
                         gaplessPlayback: true,
-                        imageUrl: ImageUtils.thumbnailUrl(item.icon!),
+                        imageUrl: ImageUtils.thumbnailUrl(
+                          item.icon!,
+                          height: 16.cacheSize(context),
+                        ),
                       ),
                     ] else if (item.showLiveIcon == true) ...[
                       const SizedBox(width: 4),

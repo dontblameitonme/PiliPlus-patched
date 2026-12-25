@@ -1,7 +1,15 @@
 final _regExp = RegExp("^(http:)?//", caseSensitive: false);
 
 extension NullableStringExt on String? {
-  String get http2https => this?.replaceFirst(_regExp, "https://") ?? '';
+  // [PATCH PERF-25] 为常见协议前缀提供快速路径，避免热路径频繁执行正则
+  String get http2https {
+    final s = this;
+    if (s == null || s.isEmpty) return '';
+    if (s.startsWith('https://')) return s;
+    if (s.startsWith('//')) return 'https:$s';
+    if (s.startsWith('http://')) return 'https://${s.substring(7)}';
+    return s.replaceFirst(_regExp, 'https://');
+  }
 
   bool get isNullOrEmpty => this == null || this!.isEmpty;
 }

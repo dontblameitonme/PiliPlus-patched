@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:PiliPlus/common/widgets/defer_until_route_settled.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
@@ -39,17 +41,33 @@ class MyReply extends StatefulWidget {
 
 class _MyReplyState extends State<MyReply> with DynMixin {
   final List<ReplyInfo> _replies = <ReplyInfo>[];
+  final PushTransitionGate _pushGate = PushTransitionGate();
+  bool _loaded = false;
 
   @override
-  void initState() {
-    super.initState();
-    _initReply();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_pushGate.isSettled) {
+      _pushGate.attachRoute(context);
+      _pushGate.waitSettled().then((_) {
+        if (!mounted || _loaded) return;
+        _initReply();
+        setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pushGate.dispose();
+    super.dispose();
   }
 
   void _initReply() {
     _replies
       ..assignAll(GStorage.reply!.values.map(ReplyInfo.fromBuffer))
       ..sort((a, b) => b.ctime.compareTo(a.ctime)); // rpid not aligned;
+    _loaded = true;
   }
 
   @override
@@ -94,7 +112,9 @@ class _MyReplyState extends State<MyReply> with DynMixin {
       body: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          _replies.isNotEmpty
+          !_loaded
+              ? m3eLoading
+              : _replies.isNotEmpty
               ? ViewSliverSafeArea.all(
                   sliver: SliverMasonryGrid(
                     crossAxisSpacing: 4,
@@ -168,12 +188,13 @@ class _MyReplyState extends State<MyReply> with DynMixin {
     setState(() {});
   }
 
+  // [PATCH BUG-22] 修正评论检查 sourceId 误判断 oid 而非 replyInfo.type，并延后反序列化避免首帧卡顿
   void _onCheckReply(ReplyInfo replyInfo) {
     final oid = replyInfo.oid.toInt();
     ReplyUtils.onCheckReply(
       replyInfo: replyInfo,
       biliSendCommAntifraud: Pref.biliSendCommAntifraud,
-      sourceId: switch (oid) {
+      sourceId: switch (replyInfo.type.toInt()) {
         1 => IdUtils.av2bv(oid),
         _ => oid.toString(),
       },

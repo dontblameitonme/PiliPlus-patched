@@ -170,10 +170,12 @@ void main() async {
     }
   }
 
-  if (Pref.dynamicColor) {
-    await MyApp.initPlatformState();
-  }
-
+  // [PATCH PERF-25] 并行化动态取色与日志文件初始化，减少启动首帧串行等待
+  JsonFileHandler? fileHandler;
+  await Future.wait<Object?>([
+    if (Pref.dynamicColor) MyApp.initPlatformState(),
+    if (Pref.enableLog) JsonFileHandler.init().then((v) => fileHandler = v),
+  ]);
   if (Pref.enableLog) {
     // 异常捕获 logo记录
     final customParameters = {
@@ -185,7 +187,6 @@ void main() async {
       'MPV Api Version':
           '${NativePlayer.apiVersion >> 16}.${NativePlayer.apiVersion & 0xFFFF}',
     };
-    final fileHandler = await JsonFileHandler.init();
 
     Catcher2(
       [?fileHandler, const ConsoleHandler()],
@@ -196,6 +197,8 @@ void main() async {
   } else {
     runApp(const MyApp());
   }
+  // [PATCH PERF-25] 适度提高图片内存缓存上限（100MB -> 150MB），减少多保活 Tab 与半屏预渲染下的重复解码
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 150 << 20;
 
   if (PlatformUtils.isDesktop) {
     final window = WindowManager.instance.getCurrent();

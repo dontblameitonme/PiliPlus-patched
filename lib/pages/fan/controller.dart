@@ -43,9 +43,11 @@ class FansController extends FollowTypeController {
       reSrc: 11,
     );
     if (res.isSuccess) {
-      loadingState
-        ..value.data!.removeAt(index)
-        ..refresh();
+      final list = loadingState.value.dataOrNull;
+      if (list != null) {
+        list.removeWhere((e) => e.mid == mid);
+        loadingState.refresh();
+      }
       SmartDialog.showToast('移除成功');
     } else {
       res.toast();

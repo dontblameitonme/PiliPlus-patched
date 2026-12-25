@@ -33,20 +33,35 @@ import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show compute;
 
-DynamicsDataModel _parseDynamicsIsolate(
+// [PATCH PERF-25] 将动态响应的解压、UTF-8/JSON 解码与重型模型构造合并到单次 Isolate 调用
+(int code, String? message, DynamicsDataModel? data)
+_decodeAndParseDynamicsIsolate(
   (
-    Map<String, dynamic>,
-    DynamicsTabType,
-    Set<int>?,
-    DynParseConfig,
+    List<int> bytes,
+    String? encoding,
+    DynamicsTabType type,
+    Set<int>? tempBannedList,
+    DynParseConfig parseConfig,
   ) args,
 ) {
-  return DynamicsDataModel.fromJson(
+  final decompressed = Request.responseBytesDecoder(
     args.$1,
-    type: args.$2,
-    tempBannedList: args.$3,
-    parseConfig: args.$4,
+    args.$2 == null ? const {} : {'content-encoding': [args.$2!]},
   );
+  final map = utf8.decoder.fuse(json.decoder).convert(decompressed)
+      as Map<String, dynamic>;
+  final code = map['code'] as int;
+  if (code != 0) {
+    return (code, map['message'] as String?, null);
+  }
+  final rawData = map['data'] as Map<String, dynamic>;
+  final data = DynamicsDataModel.fromJson(
+    rawData,
+    type: args.$3,
+    tempBannedList: args.$4,
+    parseConfig: args.$5,
+  );
+  return (0, null, data);
 }
 
 abstract final class DynamicsHttp {
@@ -62,48 +77,42 @@ abstract final class DynamicsHttp {
       'offset': ?offset,
       'features': Constants.dynFeatures,
     };
-    final res = await Request().get(Api.followDynamic, queryParameters: data);
-    final code = res.data['code'];
-    if (code == 0) {
-      try {
-        // [PATCH PERF-24] 列表项 >= 4 时将动态重型树反序列化迁入后台 Isolate，
-        // 主线程仅提前读取只读配置传参，避免在子 Isolate 触发 Pref/Hive。
-        final rawData = res.data['data'] as Map<String, dynamic>;
-        final rawItems = rawData['items'];
-        final DynamicsDataModel data;
-        if (rawItems is List && rawItems.length >= 4) {
-          final parseConfig = (
-            banWordPattern: DynamicsDataModel.banWordForDyn.pattern,
-            antiGoodsDyn: DynamicsDataModel.antiGoodsDyn,
-            showDynDispute: ItemModulesModel.showDynDispute,
-            showDynInteraction: ItemModulesModel.showDynInteraction,
-            showDecorate: PendantAvatar.showDecorate,
-          );
-          data = await compute(
-            _parseDynamicsIsolate,
-            (rawData, type, tempBannedList, parseConfig),
-          );
-        } else {
-          data = DynamicsDataModel.fromJson(
-            rawData,
-            type: type,
-            tempBannedList: tempBannedList,
-          );
-        }
-        if (data.loadNext == true) {
-          return await followDynamic(
-            type: type,
-            offset: data.offset,
-            hostMid: hostMid,
-            tempBannedList: tempBannedList,
-          );
-        }
-        return Success(data);
-      } catch (e, s) {
-        return Error('$e\n\n$s');
+    final res = await Request().get<List<int>>(
+      Api.followDynamic,
+      queryParameters: data,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    if (res.data is Map) {
+      return Error(res.data['message']?.toString());
+    }
+    try {
+      final bytes = res.data as List<int>;
+      final encoding = res.headers.value('content-encoding');
+      final parseConfig = (
+        banWordPattern: DynamicsDataModel.banWordForDyn.pattern,
+        antiGoodsDyn: DynamicsDataModel.antiGoodsDyn,
+        showDynDispute: ItemModulesModel.showDynDispute,
+        showDynInteraction: ItemModulesModel.showDynInteraction,
+        showDecorate: PendantAvatar.showDecorate,
+      );
+      final (code, message, parsed) = await compute(
+        _decodeAndParseDynamicsIsolate,
+        (bytes, encoding, type, tempBannedList, parseConfig),
+      );
+      if (code != 0) {
+        return Error(code == 4101132 ? '没有数据' : message);
       }
-    } else {
-      return Error(code == 4101132 ? '没有数据' : res.data['message']);
+      if (parsed!.loadNext == true) {
+        return await followDynamic(
+          type: type,
+          offset: parsed.offset,
+          hostMid: hostMid,
+          tempBannedList: tempBannedList,
+        );
+      }
+      return Success(parsed);
+    } catch (e, s) {
+      return Error('$e\n\n$s');
     }
   }
 

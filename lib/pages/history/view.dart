@@ -84,6 +84,7 @@ class _HistoryPageState extends State<HistoryPage>
     if (widget.type != null) {
       return child;
     }
+    // [PATCH PERF-25] 将 pauseStatus 与 enableMultiSelect 下沉到各自槽位，避免切换暂停态重建整棵 TabBarView
     return Obx(
       () {
         final enableMultiSelect =
@@ -110,7 +111,7 @@ class _HistoryPageState extends State<HistoryPage>
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ?_buildPauseTip,
+                    Obx(() => _buildPauseTip ?? const SizedBox.shrink()),
                     TabBar(
                       controller: _historyController.tabController,
                       onTap: (index) {
@@ -169,10 +170,12 @@ class _HistoryPageState extends State<HistoryPage>
         itemBuilder: (_) => [
           PopupMenuItem(
             onTap: () => _historyController.baseCtr.onPauseHistory(context),
-            child: Text(
-              !_historyController.baseCtr.pauseStatus.value
-                  ? '暂停观看记录'
-                  : '恢复观看记录',
+            child: Obx(
+              () => Text(
+                !_historyController.baseCtr.pauseStatus.value
+                    ? '暂停观看记录'
+                    : '恢复观看记录',
+              ),
             ),
           ),
           PopupMenuItem(

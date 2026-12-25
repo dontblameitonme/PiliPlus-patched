@@ -21,6 +21,11 @@ class SlideColorPicker extends StatefulWidget {
 }
 
 class _SlideColorPickerState extends State<SlideColorPicker> {
+  // [PATCH PERF-25] 静态复用 hex 输入过滤器，并用固定宽度替代 IntrinsicWidth
+  static final _hexInputFormatters = [
+    LengthLimitingTextInputFormatter(6),
+    FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
+  ];
   late int _rgb;
   late final TextEditingController _textController;
 
@@ -91,12 +96,10 @@ class _SlideColorPickerState extends State<SlideColorPicker> {
             color: DmUtils.decimalToColor(_rgb),
           ),
           const SizedBox(height: 10),
-          IntrinsicWidth(
+          SizedBox(
+            width: MediaQuery.textScalerOf(context).scale(84),
             child: TextField(
-              inputFormatters: [
-                LengthLimitingTextInputFormatter(6),
-                FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
-              ],
+              inputFormatters: _hexInputFormatters,
               controller: _textController,
               decoration: const InputDecoration(
                 isDense: true,
@@ -104,10 +107,15 @@ class _SlideColorPickerState extends State<SlideColorPicker> {
                 contentPadding: EdgeInsets.zero,
               ),
               onChanged: (value) {
-                _textController.text = value.toUpperCase();
-                if (value.length == 6) {
+                final upper = value.toUpperCase();
+                if (upper != value) {
+                  _textController.value = _textController.value.copyWith(
+                    text: upper,
+                  );
+                }
+                if (upper.length == 6) {
                   setState(() {
-                    _rgb = int.tryParse(value, radix: 16) ?? 0;
+                    _rgb = int.tryParse(upper, radix: 16) ?? 0;
                   });
                 }
               },

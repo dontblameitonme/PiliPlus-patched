@@ -30,8 +30,17 @@ class _FullScreenScState extends State<FullScreenSc> {
   var _opacity = Pref.fullScreenSCOpacity;
   var _scale = Pref.fullScreenSCScale;
 
-  final _randomSC = SuperChatItem.random;
-  late ColorScheme _colorScheme;
+  late final _widthNotifier = ValueNotifier<double>(_width);
+  late final _opacityNotifier = ValueNotifier<double>(_opacity);
+  late final _scaleNotifier = ValueNotifier<double>(_scale);
+  late final _scCard = RepaintBoundary(
+    child: IgnorePointer(
+      child: SuperChatCard(
+        item: _randomSC,
+        persistentSC: true,
+      ),
+    ),
+  );
 
   @override
   void initState() {
@@ -43,8 +52,14 @@ class _FullScreenScState extends State<FullScreenSc> {
     }
   }
 
+  final _randomSC = SuperChatItem.random;
+  late ColorScheme _colorScheme;
+
   @override
   void dispose() {
+    _widthNotifier.dispose();
+    _opacityNotifier.dispose();
+    _scaleNotifier.dispose();
     if (PlatformUtils.isMobile) {
       if (GlobalData().horizontalScreen) {
         fullMode();
@@ -66,6 +81,9 @@ class _FullScreenScState extends State<FullScreenSc> {
     _opacity = 1.0;
     _enable = true;
     _width = kFullScreenSCWidth;
+    _scaleNotifier.value = _scale;
+    _opacityNotifier.value = _opacity;
+    _widthNotifier.value = _width;
     GStorage.setting.deleteAll({
       SettingBoxKey.enableFullScreenSC,
       SettingBoxKey.fullScreenSCWidth,
@@ -83,7 +101,7 @@ class _FullScreenScState extends State<FullScreenSc> {
 
   void _onOpacityChanged(double value) {
     _opacity = value.toPrecision(2);
-    setState(() {});
+    _opacityNotifier.value = _opacity;
   }
 
   void _onOpacityChangeEnd(double value) {
@@ -92,7 +110,7 @@ class _FullScreenScState extends State<FullScreenSc> {
 
   void _onScaleChanged(double value) {
     _scale = value.toPrecision(2);
-    setState(() {});
+    _scaleNotifier.value = _scale;
   }
 
   void _onScaleChangeEnd(double value) {
@@ -105,7 +123,7 @@ class _FullScreenScState extends State<FullScreenSc> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Text('全屏 SuperChat 设置'),
+            const Flexible(child: Text('全屏 SuperChat 设置')),
             Transform.scale(
               scale: 0.8,
               alignment: .centerRight,
@@ -127,14 +145,23 @@ class _FullScreenScState extends State<FullScreenSc> {
           ),
           child: Stack(
             children: [
+              // [PATCH PERF-25] 使用 ValueNotifier 与 RepaintBoundary 隔离滑块与拖拽重绘
               if (_enable)
                 Padding(
                   padding: const .only(right: 17, left: 25, bottom: 25),
-                  child: Opacity(
-                    opacity: _opacity,
-                    child: Transform.scale(
-                      scale: _scale,
-                      alignment: .bottomLeft,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _opacityNotifier,
+                    builder: (_, opacity, child) => Opacity(
+                      opacity: opacity,
+                      child: child,
+                    ),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _scaleNotifier,
+                      builder: (_, scale, child) => Transform.scale(
+                        scale: scale,
+                        alignment: .bottomLeft,
+                        child: child,
+                      ),
                       child: _buildSC,
                     ),
                   ),
@@ -151,45 +178,51 @@ class _FullScreenScState extends State<FullScreenSc> {
                     child: Column(
                       mainAxisSize: .min,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                '不透明度: ${_opacity.toStringAsFixed(2)}',
+                        ValueListenableBuilder<double>(
+                          valueListenable: _opacityNotifier,
+                          builder: (_, opacity, _) => Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Text(
+                                  '不透明度: ${opacity.toStringAsFixed(2)}',
+                                ),
                               ),
-                            ),
-                            Expanded(
-                              flex: 7,
-                              child: Slider(
-                                min: 0.1,
-                                max: 1.0,
-                                padding: .zero,
-                                value: _opacity,
-                                onChanged: _onOpacityChanged,
-                                onChangeEnd: _onOpacityChangeEnd,
+                              Expanded(
+                                flex: 7,
+                                child: Slider(
+                                  min: 0.1,
+                                  max: 1.0,
+                                  padding: .zero,
+                                  value: opacity,
+                                  onChanged: _onOpacityChanged,
+                                  onChangeEnd: _onOpacityChangeEnd,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text('缩放: ${_scale.toStringAsFixed(2)}'),
-                            ),
-                            Expanded(
-                              flex: 7,
-                              child: Slider(
-                                min: 0.1,
-                                max: 1.0,
-                                padding: .zero,
-                                value: _scale,
-                                onChanged: _onScaleChanged,
-                                onChangeEnd: _onScaleChangeEnd,
+                        ValueListenableBuilder<double>(
+                          valueListenable: _scaleNotifier,
+                          builder: (_, scale, _) => Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Text('缩放: ${scale.toStringAsFixed(2)}'),
                               ),
-                            ),
-                          ],
+                              Expanded(
+                                flex: 7,
+                                child: Slider(
+                                  min: 0.1,
+                                  max: 1.0,
+                                  padding: .zero,
+                                  value: scale,
+                                  onChanged: _onScaleChanged,
+                                  onChangeEnd: _onScaleChangeEnd,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -209,14 +242,10 @@ class _FullScreenScState extends State<FullScreenSc> {
       child: ExtraHitTestStack(
         clipBehavior: .none,
         children: [
-          SizedBox(
-            width: _width,
-            child: IgnorePointer(
-              child: SuperChatCard(
-                item: _randomSC,
-                persistentSC: true,
-              ),
-            ),
+          ValueListenableBuilder<double>(
+            valueListenable: _widthNotifier,
+            builder: (_, width, child) => SizedBox(width: width, child: child),
+            child: _scCard,
           ),
           Positioned(
             top: 0,
@@ -252,7 +281,7 @@ class _FullScreenScState extends State<FullScreenSc> {
 
   void _onHorizontalDragUpdate(DragUpdateDetails details) {
     _width = math.max(25.0, _width + details.delta.dx);
-    setState(() {});
+    _widthNotifier.value = _width;
   }
 
   void _onHorizontalDragEnd(DragEndDetails details) {

@@ -88,7 +88,9 @@ class _FansMedalPageState extends State<FansMedalPage> with MedalSettingMixin {
                     return _header();
                   }
 
-                  if (index == response.length) {
+                  if (index >= response.length - 4 &&
+                      !_controller.loadMoreFailed &&
+                      !_controller.isEnd) {
                     _controller.onLoadMore();
                   }
 

@@ -12,6 +12,7 @@ import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models/model_hot_video_item.dart';
+import 'package:PiliPlus/models_new/popular/popular_series_list/list.dart';
 import 'package:PiliPlus/models_new/popular/popular_series_one/config.dart';
 import 'package:PiliPlus/pages/common/play_all_btn_mixin.dart';
 import 'package:PiliPlus/pages/popular_series/controller.dart';
@@ -69,8 +70,9 @@ class _PopularSeriesPageState extends State<PopularSeriesPage>
         minRight: kFloatingActionButtonMargin,
         minBottom: kFloatingActionButtonMargin,
         child: Obx(() {
-          if (_controller.loadingState.value case Success(:final response)) {
-            return playAllBtn(() => toVideoPage(response!.first));
+          if (_controller.loadingState.value case Success(:final response?)
+              when response.isNotEmpty) {
+            return playAllBtn(() => toVideoPage(response.first));
           }
           return const SizedBox.shrink();
         }),
@@ -204,53 +206,92 @@ class _PopularSeriesPageState extends State<PopularSeriesPage>
       525.0,
     );
     final currIndex = seriesList.indexWhere((e) => e.number == number);
-    final controller = ScrollController();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final position = controller.position;
-      final offset = calcItemCenteredOffset(
-        index: currIndex,
-        itemCount: seriesList.length,
-        extent: kItemExtent,
-        viewportDimension: position.viewportDimension,
-        padding: kPadding,
-      );
-      position.jumpTo(offset);
-    });
+    final initialOffset = currIndex >= 0
+        ? calcItemCenteredOffset(
+            index: currIndex,
+            itemCount: seriesList.length,
+            extent: kItemExtent,
+            viewportDimension: width,
+            padding: kPadding,
+          )
+        : 0.0;
     showDialog(
       context: context,
       builder: (context) => Dialog(
         clipBehavior: .hardEdge,
         child: SizedBox.square(
           dimension: width,
-          child: ListView.builder(
-            controller: controller,
-            padding: const .symmetric(vertical: kPadding),
-            itemCount: seriesList.length,
-            itemExtent: kItemExtent,
-            itemBuilder: (context, index) {
-              final item = seriesList[index];
-              final isCurr = index == currIndex;
-              return ListTile(
-                dense: true,
-                minTileHeight: kItemExtent,
-                enabled: !isCurr,
-                onTap: () {
-                  Get.back();
-                  _controller
-                    ..number = item.number!
-                    ..onReload();
-                },
-                title: Text(
-                  item.name!,
-                  style: const TextStyle(fontSize: 14),
-                ),
-                trailing: isCurr ? const Icon(Icons.check, size: 20) : null,
-                contentPadding: const .symmetric(horizontal: 16),
-              );
+          child: _SeriesListView(
+            seriesList: seriesList,
+            currIndex: currIndex,
+            initialScrollOffset: initialOffset,
+            onSelect: (item) {
+              Get.back();
+              _controller
+                ..number = item.number!
+                ..onReload();
             },
           ),
         ),
       ),
-    ).whenComplete(controller.dispose);
+    );
+  }
+}
+
+// [PATCH BUG-22] 将 ScrollController 生命周期绑定到弹窗自身 State，避免退场期提前 dispose 或 hasClients 竞态
+class _SeriesListView extends StatefulWidget {
+  const _SeriesListView({
+    required this.seriesList,
+    required this.currIndex,
+    required this.initialScrollOffset,
+    required this.onSelect,
+  });
+
+  final List<PopularSeriesListItem> seriesList;
+  final int currIndex;
+  final double initialScrollOffset;
+  final ValueChanged<PopularSeriesListItem> onSelect;
+
+  @override
+  State<_SeriesListView> createState() => _SeriesListViewState();
+}
+
+class _SeriesListViewState extends State<_SeriesListView> {
+  static const double kItemExtent = 44.0;
+  static const double kPadding = 12.0;
+  late final ScrollController _controller = ScrollController(
+    initialScrollOffset: widget.initialScrollOffset,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      controller: _controller,
+      padding: const .symmetric(vertical: kPadding),
+      itemCount: widget.seriesList.length,
+      itemExtent: kItemExtent,
+      itemBuilder: (context, index) {
+        final item = widget.seriesList[index];
+        final isCurr = index == widget.currIndex;
+        return ListTile(
+          dense: true,
+          minTileHeight: kItemExtent,
+          enabled: !isCurr,
+          onTap: () => widget.onSelect(item),
+          title: Text(
+            item.name!,
+            style: const TextStyle(fontSize: 14),
+          ),
+          trailing: isCurr ? const Icon(Icons.check, size: 20) : null,
+          contentPadding: const .symmetric(horizontal: 16),
+        );
+      },
+    );
   }
 }

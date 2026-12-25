@@ -23,7 +23,8 @@ class FloatingNavigationBar extends StatelessWidget {
   // ignore: prefer_const_constructors_in_immutables
   FloatingNavigationBar({
     super.key,
-    this.animationDuration = const Duration(milliseconds: 500),
+    // [PATCH PERF-25] 默认切换动画时长由 500ms 降至 250ms，减少切 Tab 期间的并发动画帧
+    this.animationDuration = const Duration(milliseconds: 250),
     this.selectedIndex = 0,
     required this.destinations,
     this.onDestinationSelected,

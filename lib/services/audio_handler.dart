@@ -125,18 +125,22 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     final playOwner = PlPlayerController.playOwner;
     if (playOwner != null) {
       final tag = playOwner.tag;
-      try {
-        return switch (playOwner.type) {
-          const (UgcIntroController) => Get.find<UgcIntroController>(tag: tag),
-          const (PgcIntroController) => Get.find<PgcIntroController>(tag: tag),
-          const (LocalIntroController) => Get.find<LocalIntroController>(
-            tag: tag,
-          ),
-          _ => throw UnimplementedError(playOwner.type.toString()),
-        };
-      } catch (_) {
-        if (kDebugMode) rethrow;
-      }
+      // [PATCH PERF-25] 先检查 isRegistered 避免热路径抛异常
+      return switch (playOwner.type) {
+        const (UgcIntroController) =>
+          Get.isRegistered<UgcIntroController>(tag: tag)
+              ? Get.find<UgcIntroController>(tag: tag)
+              : null,
+        const (PgcIntroController) =>
+          Get.isRegistered<PgcIntroController>(tag: tag)
+              ? Get.find<PgcIntroController>(tag: tag)
+              : null,
+        const (LocalIntroController) =>
+          Get.isRegistered<LocalIntroController>(tag: tag)
+              ? Get.find<LocalIntroController>(tag: tag)
+              : null,
+        _ => kDebugMode ? throw UnimplementedError(playOwner.type.toString()) : null,
+      };
     }
     return null;
   }
@@ -189,6 +193,8 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   Duration? _lastPos;
   _StatusConfig? _lastConfig;
+  bool? _lastPipIsLive;
+  bool? _lastPipPlaying;
   void onUpdateState(
     PlayerStatus status,
     bool isBuffering,
@@ -265,7 +271,10 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     );
     if (Platform.isAndroid &&
         (AndroidHelper.isPipMode ||
-            PlPlayerController.instance?.isAutoEnterPip == true)) {
+            PlPlayerController.instance?.isAutoEnterPip == true) &&
+        (_lastPipIsLive != isLive || _lastPipPlaying != playing)) {
+      _lastPipIsLive = isLive;
+      _lastPipPlaying = playing;
       AndroidHelper.updatePipActions(
         PlatformDispatcher.instance.engineId!,
         isLive,
@@ -350,16 +359,24 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
         final coverFile = File(
           path.join(data.entryDirPath, PathUtils.coverName),
         );
-        final uri = coverFile.existsSync()
-            ? coverFile.absolute.uri
-            : getUri(data.cover);
         mediaItem = MediaItem(
           id: id,
           title: data.showTitle,
           artist: data.ownerName,
           duration: Duration(milliseconds: data.totalTimeMilli),
-          artUri: uri,
+          artUri: getUri(data.cover),
         );
+        // [PATCH PERF-25] 异步检查本地封面，避免视频切换时同步阻塞 UI 线程
+        coverFile.exists().then((exists) {
+          if (!exists || this.mediaItem.isClosed) return;
+          final idx = _item.indexWhere((e) => e.id == id);
+          if (idx == -1) return;
+          final updated = _item[idx].copyWith(artUri: coverFile.absolute.uri);
+          _item[idx] = updated;
+          if (idx == _item.length - 1) {
+            setMediaItem(updated);
+          }
+        });
       default:
         return;
     }
@@ -392,6 +409,8 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     _item.clear();
     _lastPos = null;
     _lastConfig = null;
+    _lastPipIsLive = null;
+    _lastPipPlaying = null;
     /**
      * if (playbackState.processingState == AudioProcessingState.idle &&
             previousState?.processingState != AudioProcessingState.idle) {

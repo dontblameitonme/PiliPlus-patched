@@ -103,6 +103,10 @@ class FavDetailController
 
     mediaId = int.parse(Get.parameters['mediaId']!);
     heroTag = Get.parameters['heroTag']!;
+    // [PATCH PERF-25] 复用上游页面传入的 FavFolderInfo，避免 Hero 动画落地空白后跳变
+    if (Get.arguments case final FavFolderInfo info) {
+      folderInfo.value = info;
+    }
 
     queryData();
   }

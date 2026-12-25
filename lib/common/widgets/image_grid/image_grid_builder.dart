@@ -471,12 +471,7 @@ class ImageGridRenderObjectElement extends RenderObjectElement {
 
   @override
   void performRebuild() {
-    // This gets called if markNeedsBuild() is called on us.
-    // That might happen if, e.g., our builder uses Inherited widgets.
-
-    // Force the callback to be called, even if the layout constraints are the
-    // same. This is because that callback may depend on the updated widget
-    // configuration, or an inherited widget.
+    _lastPicArr = null;
     renderObject.scheduleLayoutCallback();
     _needsBuild = true;
     super.performRebuild(); // Calls widget.updateRenderObject (a no-op in this case).
@@ -485,7 +480,8 @@ class ImageGridRenderObjectElement extends RenderObjectElement {
   @override
   void unmount() {
     renderObject._callback = null;
-    // _lastPicArr = null;
+    _lastPicArr = null;
+    _lastLayoutInfo = null;
     super.unmount();
   }
 
@@ -539,33 +535,51 @@ class ImageGridRenderObjectElement extends RenderObjectElement {
     );
   }
 
-  // List<ImageModel>? _lastPicArr;
-  // BoxConstraints? _lastLayoutInfo;
+  // [PATCH PERF-25] 恢复字段级 picArr 与约束短路，避免列表刷新时重复重建九宫格
+  List<ImageModel>? _lastPicArr;
+  BoxConstraints? _lastLayoutInfo;
 
-  // static bool _isSameConstraints(
-  //   BoxConstraints? lastLayoutInfo,
-  //   BoxConstraints layoutInfo,
-  // ) {
-  //   return lastLayoutInfo != null &&
-  //       (lastLayoutInfo == layoutInfo ||
-  //           (lastLayoutInfo.maxWidth >= _maxWidth &&
-  //               layoutInfo.maxWidth >= _maxWidth));
-  // }
+  static bool _isSameConstraints(
+    BoxConstraints? lastLayoutInfo,
+    BoxConstraints layoutInfo,
+  ) {
+    return lastLayoutInfo != null &&
+        (lastLayoutInfo == layoutInfo ||
+            (lastLayoutInfo.maxWidth >= _maxWidth &&
+                layoutInfo.maxWidth >= _maxWidth));
+  }
+
+  static bool _samePicArr(List<ImageModel>? a, List<ImageModel> b) {
+    if (identical(a, b)) return true;
+    if (a == null || a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.url != y.url ||
+          x.width != y.width ||
+          x.height != y.height ||
+          x.liveUrl != y.liveUrl) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   void _rebuildWithConstraints(Constraints _) {
     final layoutInfo = renderObject.layoutInfo;
-    // final lastLayoutInfo = _lastLayoutInfo;
-    // _lastLayoutInfo = layoutInfo;
+    final lastLayoutInfo = _lastLayoutInfo;
+    _lastLayoutInfo = layoutInfo;
 
     final widget = this.widget as ImageGridBuilder;
     final picArr = widget.picArr;
-    // final lastPicArr = _lastPicArr;
-    // _lastPicArr = picArr;
+    final lastPicArr = _lastPicArr;
+    _lastPicArr = picArr;
 
-    // if (_isSameConstraints(lastLayoutInfo, layoutInfo) &&
-    //     listEquals(lastPicArr, picArr)) {
-    //   return;
-    // }
+    if (_isSameConstraints(lastLayoutInfo, layoutInfo) &&
+        _samePicArr(lastPicArr, picArr)) {
+      _needsBuild = false;
+      return;
+    }
 
     @pragma('vm:notify-debugger-on-exception')
     void updateChildCallback() {

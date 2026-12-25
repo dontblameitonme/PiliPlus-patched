@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -19,7 +20,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
+import 'package:flutter/foundation.dart' show compute, kDebugMode, listEquals;
 
 class Request {
   static final gzip = ZLibDecoder(gzip: true);
@@ -246,7 +247,7 @@ class Request {
     }
 
     dio
-      ..transformer = BackgroundTransformer()
+      ..transformer = _OffloadTransformer()
       ..options.validateStatus = (int? status) {
         return status != null && status >= 200 && status < 300;
       };
@@ -386,4 +387,66 @@ class Request {
     responseBytesDecoder(responseBytes, responseBody.headers),
     allowMalformed: true,
   );
+}
+
+// [PATCH PERF-25] 大响应体（>=32KB）将解压 + UTF-8 解码 + JSON 解析合并到单次后台 Isolate
+const int _kIsolateDecodeThreshold = 32 * 1024;
+final Converter<List<int>, Object?> _fusedUtf8Json = utf8.decoder.fuse(
+  json.decoder,
+);
+
+Object? _decodeAndParseIsolate(
+  (List<int> bytes, String? encoding, bool parseJson) args,
+) {
+  final decompressed = switch (args.$2) {
+    'gzip' => Request.gzip.convert(args.$1),
+    'br' => Request.brotli.convert(args.$1),
+    _ => args.$1,
+  };
+  if (args.$3) {
+    return _fusedUtf8Json.convert(decompressed);
+  }
+  return utf8.decode(decompressed, allowMalformed: true);
+}
+
+class _OffloadTransformer extends BackgroundTransformer {
+  @override
+  Future<dynamic> transformResponse(
+    RequestOptions options,
+    ResponseBody responseBody,
+  ) async {
+    final responseType = options.responseType;
+    final canIntercept =
+        (responseType == ResponseType.json ||
+            responseType == ResponseType.plain) &&
+        (options.responseDecoder == null ||
+            identical(options.responseDecoder, Request._responseDecoder));
+    if (!canIntercept) {
+      return super.transformResponse(options, responseBody);
+    }
+
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in responseBody.stream) {
+      builder.add(chunk);
+    }
+    final bytes = builder.takeBytes();
+    final encoding = responseBody.headers['content-encoding']?.firstOrNull;
+    final parseJson = responseType == ResponseType.json;
+    if (bytes.length >= _kIsolateDecodeThreshold) {
+      return compute(_decodeAndParseIsolate, (bytes, encoding, parseJson));
+    }
+    final decompressed = switch (encoding) {
+      'gzip' => Request.gzip.convert(bytes),
+      'br' => Request.brotli.convert(bytes),
+      _ => bytes,
+    };
+    if (parseJson) {
+      try {
+        return _fusedUtf8Json.convert(decompressed);
+      } catch (_) {
+        return utf8.decode(decompressed, allowMalformed: true);
+      }
+    }
+    return utf8.decode(decompressed, allowMalformed: true);
+  }
 }

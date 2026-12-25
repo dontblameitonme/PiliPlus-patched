@@ -99,7 +99,9 @@ class _LikeMePageState extends State<LikeMePage> {
                     _buildHeader(theme, '最新'),
                     SliverList.separated(
                       itemBuilder: (context, index) {
-                        if (total.isEmpty && index == latest.length - 1) {
+                        if (total.isEmpty &&
+                            index >= latest.length - 4 &&
+                            !_likeMeController.isEnd) {
                           _likeMeController.onLoadMore();
                         }
                         return _buildItem(theme, latest[index], (id) {

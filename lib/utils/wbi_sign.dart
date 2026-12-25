@@ -92,19 +92,40 @@ abstract final class WbiSign {
     }
   }
 
+  // [PATCH BUG-22/PERF-25] 修复跨月同日误命中缓存，并增加内存缓存减少 Hive 读取
+  static String? _cachedMixinKey;
+  static int _cachedYmd = 0;
+
+  static int _ymd(DateTime dt) => dt.year * 10000 + dt.month * 100 + dt.day;
+
   static FutureOr<String> getWbiKeys() {
     final nowDate = DateTime.now();
-    if (DateTime.fromMillisecondsSinceEpoch(
-          _localCache.get(LocalCacheKey.timeStamp, defaultValue: 0) as int,
-        ).day ==
-        nowDate.day) {
+    final today = _ymd(nowDate);
+    if (_cachedYmd == today && _cachedMixinKey != null) {
+      return _cachedMixinKey!;
+    }
+    final storedTs = _localCache.get(LocalCacheKey.timeStamp, defaultValue: 0) as int;
+    if (storedTs > 0 && _ymd(DateTime.fromMillisecondsSinceEpoch(storedTs)) == today) {
       final String? mixinKey = _localCache.get(LocalCacheKey.mixinKey);
-      if (mixinKey != null) return mixinKey;
-      return _future ??= _getWbiKeys();
+      if (mixinKey != null) {
+        _cachedMixinKey = mixinKey;
+        _cachedYmd = today;
+        return mixinKey;
+      }
+      return (_future ??= _getWbiKeys()).then((key) {
+        _cachedMixinKey = key;
+        _cachedYmd = today;
+        return key;
+      });
     } else {
       return _future = _localCache
           .put(LocalCacheKey.timeStamp, nowDate.millisecondsSinceEpoch)
-          .then((_) => _getWbiKeys());
+          .then((_) => _getWbiKeys())
+          .then((key) {
+            _cachedMixinKey = key;
+            _cachedYmd = today;
+            return key;
+          });
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/defer_until_route_settled.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -15,10 +16,28 @@ class LiveSearchPage extends StatefulWidget {
 }
 
 class _LiveSearchPageState extends State<LiveSearchPage> {
-  final _controller = Get.put(
-    LiveSearchController(),
-    tag: Utils.generateRandomString(8),
-  );
+  // [PATCH BUG-22/PERF-25] 保存随机 tag 并在 dispose 显式 delete；推页动画结束后再聚焦避免抢弹键盘；移除 Opacity(0)
+  final String _tag = Utils.generateRandomString(8);
+  late final _controller = Get.put(LiveSearchController(), tag: _tag);
+  final PushTransitionGate _pushGate = PushTransitionGate();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_pushGate.isSettled) {
+      _pushGate.attachRoute(context);
+      _pushGate.waitSettled().then((_) {
+        if (mounted) _controller.focusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pushGate.dispose();
+    Get.delete<LiveSearchController>(tag: _tag);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +52,6 @@ class _LiveSearchPageState extends State<LiveSearchPage> {
           const SizedBox(width: 10),
         ],
         title: TextField(
-          autofocus: true,
           focusNode: _controller.focusNode,
           controller: _controller.editingController,
           textInputAction: TextInputAction.search,
@@ -57,56 +75,55 @@ class _LiveSearchPageState extends State<LiveSearchPage> {
         ),
       ),
       body: ViewSafeArea.horizontal(
-        child: Obx(() {
-          return Opacity(
-            opacity: _controller.hasData.value ? 1 : 0,
-            child: Column(
-              children: [
-                TabBar(
-                  controller: _controller.tabController,
-                  tabs: [
-                    Obx(
-                      () => Tab(
-                        text:
-                            '正在直播 ${_controller.counts[0] != -1 ? _controller.counts[0] : ''}',
-                      ),
+        child: Obx(
+          () => !_controller.hasData.value
+              ? const SizedBox.shrink()
+              : Column(
+                  children: [
+                    TabBar(
+                      controller: _controller.tabController,
+                      tabs: [
+                        Obx(
+                          () => Tab(
+                            text:
+                                '正在直播 ${_controller.counts[0] != -1 ? _controller.counts[0] : ''}',
+                          ),
+                        ),
+                        Obx(
+                          () => Tab(
+                            text:
+                                '主播 ${_controller.counts[1] != -1 ? _controller.counts[1] : ''}',
+                          ),
+                        ),
+                      ],
+                      onTap: (index) {
+                        if (!_controller.tabController.indexIsChanging) {
+                          if (index == 0) {
+                            _controller.roomCtr.animateToTop();
+                          } else {
+                            _controller.userCtr.animateToTop();
+                          }
+                        }
+                      },
                     ),
-                    Obx(
-                      () => Tab(
-                        text:
-                            '主播 ${_controller.counts[1] != -1 ? _controller.counts[1] : ''}',
+                    Expanded(
+                      child: tabBarView(
+                        controller: _controller.tabController,
+                        children: [
+                          LiveSearchChildPage(
+                            controller: _controller.roomCtr,
+                            searchType: .room,
+                          ),
+                          LiveSearchChildPage(
+                            controller: _controller.userCtr,
+                            searchType: .user,
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                  onTap: (index) {
-                    if (!_controller.tabController.indexIsChanging) {
-                      if (index == 0) {
-                        _controller.roomCtr.animateToTop();
-                      } else {
-                        _controller.userCtr.animateToTop();
-                      }
-                    }
-                  },
                 ),
-                Expanded(
-                  child: tabBarView(
-                    controller: _controller.tabController,
-                    children: [
-                      LiveSearchChildPage(
-                        controller: _controller.roomCtr,
-                        searchType: .room,
-                      ),
-                      LiveSearchChildPage(
-                        controller: _controller.userCtr,
-                        searchType: .user,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
+        ),
       ),
     );
   }

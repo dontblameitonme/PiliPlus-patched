@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +29,9 @@ class PgcCardVMemberPgc extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: Style.aspectRatio3x4,
-              child: NetworkImgLayer.adaptive(
+              child: NetworkImgLayer(
+                width: Grid.smallCardWidth * 0.6,
+                height: Grid.smallCardWidth * 0.6 / Style.aspectRatio3x4,
                 src: item.cover,
                 borderRadius: Style.mdRadius,
               ),

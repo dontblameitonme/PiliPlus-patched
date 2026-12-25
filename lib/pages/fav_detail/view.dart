@@ -56,6 +56,7 @@ class _FavDetailPageState extends State<FavDetailPage>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // [PATCH PERF-25] 收窄 Obx 范围，避免标题/数量/多选变化重建整页 SimpleScaffold 与 CustomScrollView
     return Obx(
       () {
         final enableMultiSelect = controller.enableMultiSelect.value;
@@ -131,18 +132,20 @@ class _FavDetailPageState extends State<FavDetailPage>
       pinned: true,
       title: enableMultiSelect
           ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  controller.folderInfo.value.title,
-                  style: theme.textTheme.titleMedium,
-                ),
-                Text(
-                  '共${controller.folderInfo.value.mediaCount}条视频',
-                  style: theme.textTheme.labelMedium,
-                ),
-              ],
+          : Obx(
+              () => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    controller.folderInfo.value.title,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  Text(
+                    '共${controller.folderInfo.value.mediaCount}条视频',
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ],
+              ),
             ),
       actions: enableMultiSelect ? _selectActions(theme) : _actions(theme),
       flexibleSpace: _flexibleSpace(theme),
@@ -457,8 +460,13 @@ class _FavDetailPageState extends State<FavDetailPage>
                 builder: (_) => SliverGrid.builder(
                   gridDelegate: gridDelegate,
                   itemBuilder: (context, index) {
-                    if (index == response.length) {
+                    // [PATCH PERF-07] 提前 4 项预加载下一页
+                    if (index >= response.length - 4 &&
+                        !controller.loadMoreFailed &&
+                        !controller.isEnd) {
                       controller.onLoadMore();
+                    }
+                    if (index == response.length) {
                       return Container(
                         height: 60,
                         alignment: Alignment.center,

@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
     show PlaylistSource;
 import 'package:PiliPlus/models/dynamics/result.dart';
+import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/forward_panel.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/live_panel.dart';
@@ -146,7 +147,12 @@ Widget module(
                       width: 45,
                       height: 45,
                       fit: BoxFit.cover,
-                      imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
+                      // [PATCH PERF-25] 传递固定尺寸给 CDN 缩略图，避免拉取原图
+                      imageUrl: ImageUtils.safeThumbnailUrl(
+                        common.cover,
+                        width: 45.cacheSize(context),
+                        height: 45.cacheSize(context),
+                      ),
                     ),
                   ),
                 Expanded(

@@ -48,14 +48,21 @@ class _MainReplyPageState extends State<MainReplyPage>
         BaseFabMixin,
         FabMixin,
         ReplyFooterMixin<MainReplyPage, MainListReply> {
+  final String _tag = Utils.generateRandomString(8);
   @override
-  final MainReplyController controller = Get.put(
+  late final MainReplyController controller = Get.put(
     MainReplyController(),
-    tag: Utils.generateRandomString(8),
+    tag: _tag,
   );
 
   @override
   late ColorScheme colorScheme;
+
+  @override
+  void dispose() {
+    Get.delete<MainReplyController>(tag: _tag);
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {

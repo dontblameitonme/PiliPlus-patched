@@ -197,18 +197,30 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
             child: const Text('确定'),
             onPressed: () async {
               if (filter != initFilter) {
+                // [PATCH BUG-22] 编辑正则规则先校验语法；先添加新规则成功后再删除旧规则
+                if (type == DmBlockType.regex) {
+                  try {
+                    final raw = filter.startsWith('/') && filter.endsWith('/') && filter.length >= 2
+                        ? filter.substring(1, filter.length - 1)
+                        : filter;
+                    RegExp(raw, caseSensitive: false);
+                  } on FormatException catch (e) {
+                    SmartDialog.showToast('正则表达式无效: ${e.message}');
+                    return;
+                  }
+                }
                 Get.back();
-                if (itemId != null) {
+                final added = await _controller.danmakuFilterAdd(
+                  filter: filter,
+                  type: type.index,
+                );
+                if (added && itemId != null) {
                   await _controller.danmakuFilterDel(
                     type.index,
                     itemIndex!,
                     itemId,
                   );
                 }
-                await _controller.danmakuFilterAdd(
-                  filter: filter,
-                  type: type.index,
-                );
               } else {
                 SmartDialog.showToast(
                   '输入内容${filter.isEmpty ? "不能为空" : "与上次相同"}',

@@ -26,6 +26,38 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ChatItem extends StatelessWidget {
+  // [PATCH PERF-25] 缓存私信解析结果与表情正则
+  static final _nullSentinel = Object();
+  static final Expando<Object> _contentCache = Expando<Object>('chatContent');
+  static final Expando<String> _tipTextCache = Expando<String>('chatTipText');
+  static final Expando<(int, Map<String, Map>, RegExp)> _emojiCache =
+      Expando<(int, Map<String, Map>, RegExp)>('chatEmoji');
+  static final (Map<String, Map>, RegExp) _emptyEmojiData = (
+    const {},
+    Constants.urlRegex,
+  );
+
+  static (Map<String, Map>, RegExp) _getEmojiData(List<EmotionInfo>? eInfos) {
+    if (eInfos == null || eInfos.isEmpty) return _emptyEmojiData;
+    final len = eInfos.length;
+    final cached = _emojiCache[eInfos];
+    if (cached != null && cached.$1 == len) {
+      return (cached.$2, cached.$3);
+    }
+    final map = <String, Map>{};
+    final patterns = <String>[Constants.urlRegex.pattern];
+    for (final e in eInfos) {
+      map[e.text] ??= {
+        'url': e.hasGifUrl() ? e.gifUrl : e.url,
+        'size': e.size * 22.0,
+      };
+    }
+    patterns.addAll(map.keys.map(RegExp.escape));
+    final regex = RegExp(patterns.join('|'));
+    _emojiCache[eInfos] = (len, map, regex);
+    return (map, regex);
+  }
+
   static MsgType msgTypeFromValue(int value) {
     return MsgType.valueOf(value) ?? MsgType.EN_INVALID_MSG_TYPE;
   }
@@ -64,7 +96,12 @@ class ChatItem extends StatelessWidget {
     late final Color textColor = isOwner
         ? theme.colorScheme.onSecondaryContainer
         : theme.colorScheme.onSurface;
-    late final dynamic content = jsonDecode(item.content);
+    // [PATCH PERF-25] 缓存私信内容 jsonDecode 结果，避免每次 build/滚动重解析
+    late final Object _cachedRaw =
+        _contentCache[item] ??= (jsonDecode(item.content) ?? _nullSentinel);
+    late final dynamic content = identical(_cachedRaw, _nullSentinel)
+        ? null
+        : _cachedRaw;
 
     Widget child = messageContent(
       context: context,
@@ -650,7 +687,11 @@ class ChatItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Text(
-        jsonDecode(content['content']).map((e) => e['text']).join("\n"),
+        // [PATCH PERF-25] 缓存提示消息二次 jsonDecode 结果
+        (_tipTextCache[item] ??=
+            (jsonDecode(content['content']) as List)
+                .map((e) => e['text'])
+                .join('\n')),
         textAlign: TextAlign.center,
         style: TextStyle(
           height: 1.5,
@@ -668,18 +709,9 @@ class ChatItem extends StatelessWidget {
   }) {
     final style = TextStyle(color: textColor, letterSpacing: 0.6, height: 1.5);
     final List<InlineSpan> children = [];
-    late final Map<String, Map> emojiMap = {};
-    final List<String> patterns = [Constants.urlRegex.pattern];
-    if (eInfos != null) {
-      for (final e in eInfos!) {
-        emojiMap[e.text] ??= {
-          'url': e.hasGifUrl() ? e.gifUrl : e.url,
-          'size': e.size * 22.0,
-        };
-      }
-      patterns.addAll(emojiMap.keys.map(RegExp.escape));
-    }
-    final regex = RegExp(patterns.join('|'));
+    // [PATCH PERF-25] 缓存 eInfos 对应的 emojiMap 与合并 RegExp，避免每条气泡每次 build 重复遍历与编译
+    final eInfosList = eInfos;
+    final (emojiMap, regex) = _getEmojiData(eInfosList);
     content['content'].splitMapJoin(
       regex,
       onMatch: (Match match) {

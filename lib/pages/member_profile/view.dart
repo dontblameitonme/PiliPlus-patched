@@ -287,10 +287,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }) {
     _textController.text = text;
     final lines = type == ProfileType.uname ? 1 : 4;
+    // [PATCH BUG-22] 在发起请求前捕获文本快照并仅在弹窗仍处于打开态时关闭弹窗，避免提前清空与误退页
+    bool dialogOpen = true;
     showDialog(
       context: context,
-      builder: (BuildContext context) {
-        final theme = Theme.of(context);
+      builder: (BuildContext dialogContext) {
+        final theme = Theme.of(dialogContext);
         return AlertDialog(
           title: Text('修改$title'),
           content: TextField(
@@ -325,10 +327,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
             ),
             TextButton(
               onPressed: () {
-                if (_textController.text == text) {
+                final submittedText = _textController.text;
+                if (submittedText == text) {
                   SmartDialog.showToast('与原$title相同');
                 } else {
-                  _update(type: type);
+                  _update(
+                    type: type,
+                    datum: submittedText,
+                    shouldPop: () => dialogOpen && dialogContext.mounted,
+                    popDialog: () {
+                      if (dialogOpen && dialogContext.mounted) {
+                        Navigator.of(dialogContext).pop();
+                      }
+                    },
+                  );
                 }
               },
               child: const Text('确定'),
@@ -336,12 +348,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ],
         );
       },
-    ).whenComplete(_textController.clear);
+    ).whenComplete(() {
+      dialogOpen = false;
+      _textController.clear();
+    });
   }
 
   Future<void> _update({
     required ProfileType type,
     dynamic datum,
+    bool Function()? shouldPop,
+    VoidCallback? popDialog,
   }) async {
     final accessKey = Accounts.main.accessKey;
     if (accessKey == null || accessKey.isEmpty) {
@@ -358,9 +375,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
       's_locale': 'zh_CN',
       'statistics': Constants.statistics,
       if (type == ProfileType.uname)
-        'uname': _textController.text
+        'uname': datum as String
       else if (type == ProfileType.sign)
-        'user_sign': _textController.text
+        'user_sign': datum as String
       else if (type == ProfileType.birthday)
         'birthday': datum
       else if (type == ProfileType.sex)
@@ -379,21 +396,21 @@ class _EditProfilePageState extends State<EditProfilePage> {
           if (res.data['code'] == 0) {
             AccountMyInfoData data = _loadingState.data;
             if (type == ProfileType.uname) {
+              final uname = datum as String;
               data
-                ..name = _textController.text
+                ..name = uname
                 ..coins = data.coins! - 6;
               try {
-                UserInfoData userInfo = Pref.userInfoCache!
-                  ..uname = _textController.text;
+                UserInfoData userInfo = Pref.userInfoCache!..uname = uname;
                 GStorage.userInfo.put('userInfoCache', userInfo);
               } catch (_) {}
               try {
                 Get.find<MineController>().userInfo
-                  ..value.uname = _textController.text
+                  ..value.uname = uname
                   ..refresh();
               } catch (_) {}
             } else if (type == ProfileType.sign) {
-              data.sign = _textController.text;
+              data.sign = datum as String;
             } else if (type == ProfileType.birthday) {
               data.birthday = datum;
             } else if (type == ProfileType.sex) {
@@ -403,8 +420,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
             if (mounted) {
               setState(() {});
             }
-            if (type == ProfileType.uname || type == ProfileType.sign) {
-              Get.back();
+            if ((type == ProfileType.uname || type == ProfileType.sign) &&
+                (shouldPop?.call() ?? false)) {
+              popDialog?.call();
             }
           } else {
             SmartDialog.showToast(res.data['message']);

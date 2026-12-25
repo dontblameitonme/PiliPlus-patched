@@ -467,15 +467,18 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       ),
 
       /// 时间进度
+      // [PATCH PERF-25] 控制栏隐藏时跳过每秒时间文字重建
       BottomControlType.time => Obx(
-        () => _VideoTime(
-          position: DurationUtils.formatDuration(
-            plPlayerController.position.value,
-          ),
-          duration: DurationUtils.formatDuration(
-            plPlayerController.duration.value,
-          ),
-        ),
+        () => !plPlayerController.showControls.value
+            ? const SizedBox.shrink()
+            : _VideoTime(
+                position: DurationUtils.formatDuration(
+                  plPlayerController.position.value,
+                ),
+                duration: DurationUtils.formatDuration(
+                  plPlayerController.duration.value,
+                ),
+              ),
       ),
 
       /// 高能进度条
@@ -1598,44 +1601,41 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           child: Align(
             alignment: Alignment.center,
             child: Obx(
-              () => AnimatedOpacity(
-                curve: Curves.easeInOut,
-                opacity: _brightnessIndicator.value ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 150),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: Color(0x88000000),
-                    borderRadius: BorderRadius.all(Radius.circular(64)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        _brightnessValue.value < 1.0 / 3.0
-                            ? Icons.brightness_low
-                            : _brightnessValue.value < 2.0 / 3.0
-                            ? Icons.brightness_medium
-                            : Icons.brightness_high,
-                        color: Colors.white,
-                        size: 18.0,
+              () => !_brightnessIndicator.value
+                  ? const SizedBox.shrink()
+                  : Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
                       ),
-                      const SizedBox(width: 2.0),
-                      Text(
-                        '${(_brightnessValue.value * 100.0).round()}%',
-                        style: const TextStyle(
-                          fontSize: 13.0,
-                          color: Colors.white,
-                        ),
+                      decoration: const BoxDecoration(
+                        color: Color(0x88000000),
+                        borderRadius: BorderRadius.all(Radius.circular(64)),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(
+                            _brightnessValue.value < 1.0 / 3.0
+                                ? Icons.brightness_low
+                                : _brightnessValue.value < 2.0 / 3.0
+                                ? Icons.brightness_medium
+                                : Icons.brightness_high,
+                            color: Colors.white,
+                            size: 18.0,
+                          ),
+                          const SizedBox(width: 2.0),
+                          Text(
+                            '${(_brightnessValue.value * 100.0).round()}%',
+                            style: const TextStyle(
+                              fontSize: 13.0,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
           ),
         ),
@@ -2109,6 +2109,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 final videoFit = plPlayerController.videoFit.value;
                 // [PATCH 自定义画幅] 画框渲染：Center > AspectRatio > ClipRect > Transform.scale > FittedBox(cover)
                 if (videoFit.isCustomFramed) {
+                  // [PATCH PERF-25] 将 FittedBox/simpleVideo 移出缩放 Obx，避免捏合每帧重建纹理子树
+                  final framedVideo = FittedBox(
+                    fit: BoxFit.cover,
+                    child: simpleVideo(
+                      controller: plPlayerController.videoController!,
+                    ),
+                  );
                   return Transform.flip(
                     flipX: plPlayerController.flipX.value,
                     flipY: plPlayerController.flipY.value,
@@ -2122,13 +2129,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                             // 3. 视频等比铺满画框（cover），再按捏合倍数居中缩放
                             () => Transform.scale(
                               scale: plPlayerController.framedZoomScale.value,
-                              child: FittedBox(
-                                fit: BoxFit.cover,
-                                child: simpleVideo(
-                                  controller:
-                                      plPlayerController.videoController!,
-                                ),
-                              ),
+                              child: framedVideo,
                             ),
                           ),
                         ),

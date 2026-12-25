@@ -155,6 +155,10 @@ class LiveMessageStream {
   });
 
   static final _zlib = ZLibDecoder();
+  // [PATCH PERF-25] 复用融合 UTF-8+JSON 解码器，并在循环外快照监听列表
+  static final Converter<List<int>, Object?> _utf8Json = utf8.decoder.fuse(
+    json.decoder,
+  );
 
   bool _active = true;
   WebSocketChannel? _channel;
@@ -217,6 +221,7 @@ class LiveMessageStream {
   void _processingData(Uint8List data) {
     // 使用带边界校验的循环替代无边界递归，避免畸形数据导致越界或栈溢出
     // [PATCH BUG-08]
+    final listeners = _eventListeners.isEmpty ? null : _eventListeners.toList();
     Uint8List cursor = data;
     while (cursor.length >= 16) {
       final subHeader = PackageHeaderRes.fromBytesData(cursor);
@@ -226,18 +231,16 @@ class LiveMessageStream {
           subHeader.totalSize > cursor.length) {
         break;
       }
-      if (_eventListeners.isNotEmpty) {
+      if (listeners != null) {
         try {
-          final msgBody = jsonDecode(
-            utf8.decode(
-              Uint8List.sublistView(
-                cursor,
-                subHeader.headerSize,
-                subHeader.totalSize,
-              ),
+          final msgBody = _utf8Json.convert(
+            Uint8List.sublistView(
+              cursor,
+              subHeader.headerSize,
+              subHeader.totalSize,
             ),
           );
-          for (final f in _eventListeners.toList()) {
+          for (final f in listeners) {
             f(msgBody);
           }
         } catch (_) {}

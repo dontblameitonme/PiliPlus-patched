@@ -2,7 +2,6 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/common/widgets/marquee.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/common/stat_type.dart';
@@ -104,21 +103,20 @@ class MusicVideoCardH extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 3),
-          NormalMarquee(
-            velocity: 25,
-            spacing: 30,
-            child: Row(
-              spacing: 8,
-              children: [
-                if (videoItem.labelList case final labelList?)
-                  for (final label in labelList)
-                    PBadge(
-                      text: label.name,
-                      isStack: false,
-                      size: PBadgeSize.small,
-                      type: PBadgeType.secondary,
-                    ),
-                Text(
+          // [PATCH PERF-25] 列表项移除常驻 NormalMarquee Ticker，改用单行省略
+          Row(
+            spacing: 8,
+            children: [
+              if (videoItem.labelList case final labelList?)
+                for (final label in labelList)
+                  PBadge(
+                    text: label.name,
+                    isStack: false,
+                    size: PBadgeSize.small,
+                    type: PBadgeType.secondary,
+                  ),
+              Flexible(
+                child: Text(
                   videoItem.upNickName!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -127,8 +125,8 @@ class MusicVideoCardH extends StatelessWidget {
                     color: Theme.of(context).colorScheme.outline,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

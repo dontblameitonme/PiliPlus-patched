@@ -230,12 +230,9 @@ class _StandardBottomSheetState
         ),
       );
     }
-    return AnimatedBuilder(
-      animation: widget.animationController,
-      builder: (context, child) => Opacity(
-        opacity: widget.animationController.value,
-        child: child,
-      ),
+    // [PATCH PERF-25] 使用 FadeTransition 替代 AnimatedBuilder + Opacity，避免动画每帧重建子层
+    return FadeTransition(
+      opacity: widget.animationController,
       child: child,
     );
   }

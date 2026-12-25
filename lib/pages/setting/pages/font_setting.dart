@@ -33,6 +33,8 @@ class _FontSettingPageState extends State<FontSettingPage> {
   // ignore: deprecated_member_use
   int _selectedWeight = Pref.appFontWeight.index;
   double _selectedScale = Pref.defaultTextScale;
+  late final _weightNotifier = ValueNotifier<int>(_selectedWeight);
+  late final _scaleNotifier = ValueNotifier<double>(_selectedScale);
 
   final Map<String, Uint8List> _customFonts = {};
 
@@ -73,7 +75,7 @@ class _FontSettingPageState extends State<FontSettingPage> {
       if (_appFont.isCustom) {
         final bytes = _customFonts[_selectedFont];
         assert(bytes != null);
-        FontUtils.fontFile.writeAsBytes(bytes!);
+        await FontUtils.fontFile.writeAsBytes(bytes!);
       } else {
         FontUtils.removeFontIfExists();
       }
@@ -86,6 +88,7 @@ class _FontSettingPageState extends State<FontSettingPage> {
       SettingBoxKey.defaultTextScale: _selectedScale,
     });
 
+    if (!mounted) return;
     Get
       ..back()
       ..updateMyAppTheme();
@@ -93,6 +96,8 @@ class _FontSettingPageState extends State<FontSettingPage> {
 
   @override
   void dispose() {
+    _weightNotifier.dispose();
+    _scaleNotifier.dispose();
     super.dispose();
     if (_customFonts.isNotEmpty) {
       _customFonts.clear();
@@ -153,11 +158,14 @@ class _FontSettingPageState extends State<FontSettingPage> {
         title: const Text('App字体设置'),
         actions: [
           TextButton(
-            onPressed: () => setState(() {
+            onPressed: () {
               _appFont = (fontFamily: null, isCustom: false);
               _selectedWeight = _normalFontWeight;
               _selectedScale = 1;
-            }),
+              _weightNotifier.value = _selectedWeight;
+              _scaleNotifier.value = _selectedScale;
+              setState(() {});
+            },
             child: const Text('重置'),
           ),
           TextButton(
@@ -171,21 +179,28 @@ class _FontSettingPageState extends State<FontSettingPage> {
         top: false,
         child: FontLayout(
           dividerColor: colorScheme.primary.withValues(alpha: 0.3),
+          // [PATCH PERF-25] 使用 ValueNotifier 隔离字重/字号滑块重绘，避免拖动时重建整个字体列表
           left: Center(
-            child: Text(
-              'abcdefghijklmnopqrstuvwxyz\n'
-              'ABCDEFGHIJKLMNOPQRSTUVWXYZ\n'
-              '1234567890.:,;\'"(!?)+-*/=\n'
-              '${Platform.isWindows
-                  ? "中国智造，惠及全球"
-                  : Platform.isMacOS || Platform.isIOS
-                  ? "汉体书写信息技术标准相容"
-                  : "我能吞下玻璃而不伤身体"}\n\n'
-              '注：部分字体可能无法应用',
-              style: TextStyle(
-                fontFamily: _selectedFont ?? '',
-                fontWeight: .values[_selectedWeight],
-                fontSize: 14 * _selectedScale,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _weightNotifier,
+              builder: (_, weight, _) => ValueListenableBuilder<double>(
+                valueListenable: _scaleNotifier,
+                builder: (_, scale, _) => Text(
+                  'abcdefghijklmnopqrstuvwxyz\n'
+                  'ABCDEFGHIJKLMNOPQRSTUVWXYZ\n'
+                  '1234567890.:,;\'"(!?)+-*/=\n'
+                  '${Platform.isWindows
+                      ? "中国智造，惠及全球"
+                      : Platform.isMacOS || Platform.isIOS
+                      ? "汉体书写信息技术标准相容"
+                      : "我能吞下玻璃而不伤身体"}\n\n'
+                  '注：部分字体可能无法应用',
+                  style: TextStyle(
+                    fontFamily: _selectedFont ?? '',
+                    fontWeight: .values[weight],
+                    fontSize: 14 * scale,
+                  ),
+                ),
               ),
             ),
           ),
@@ -303,17 +318,21 @@ class _FontSettingPageState extends State<FontSettingPage> {
                       ),
                     ),
                     Expanded(
-                      child: Slider(
-                        padding: .zero,
-                        value: _selectedWeight.toDouble(),
-                        min: 0,
-                        max: 8,
-                        divisions: 8,
-                        secondaryTrackValue: _normalFontWeight.toDouble(),
-                        label: 'w${(_selectedWeight + 1) * 100}',
-                        onChanged: (value) {
-                          setState(() => _selectedWeight = value.toInt());
-                        },
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: _weightNotifier,
+                        builder: (_, weight, _) => Slider(
+                          padding: .zero,
+                          value: weight.toDouble(),
+                          min: 0,
+                          max: 8,
+                          divisions: 8,
+                          secondaryTrackValue: _normalFontWeight.toDouble(),
+                          label: 'w${(weight + 1) * 100}',
+                          onChanged: (value) {
+                            _selectedWeight = value.toInt();
+                            _weightNotifier.value = _selectedWeight;
+                          },
+                        ),
                       ),
                     ),
                     const SizedBox(
@@ -338,18 +357,22 @@ class _FontSettingPageState extends State<FontSettingPage> {
                       child: Text('小', style: TextStyle(fontSize: 11.9)),
                     ),
                     Expanded(
-                      child: Slider(
-                        padding: .zero,
-                        value: _selectedScale,
-                        min: 0.85,
-                        max: 1.6,
-                        divisions: 15,
-                        secondaryTrackValue: 1,
-                        label: _selectedScale == 1.0
-                            ? '默认'
-                            : _selectedScale.toStringAsFixed(2),
-                        onChanged: (value) => setState(
-                          () => _selectedScale = value.toPrecision(2),
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _scaleNotifier,
+                        builder: (_, scale, _) => Slider(
+                          padding: .zero,
+                          value: scale,
+                          min: 0.85,
+                          max: 1.6,
+                          divisions: 15,
+                          secondaryTrackValue: 1,
+                          label: scale == 1.0
+                              ? '默认'
+                              : scale.toStringAsFixed(2),
+                          onChanged: (value) {
+                            _selectedScale = value.toPrecision(2);
+                            _scaleNotifier.value = _selectedScale;
+                          },
                         ),
                       ),
                     ),

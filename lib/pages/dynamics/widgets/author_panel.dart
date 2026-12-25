@@ -20,6 +20,7 @@ import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/color_utils.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
+import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -134,7 +135,10 @@ class AuthorPanel extends StatelessWidget {
           height: kDynDecorateHeight,
           isCacheWidth: false,
           gaplessPlayback: true,
-          imageUrl: ImageUtils.safeThumbnailUrl(deco.cardUrl),
+          imageUrl: ImageUtils.safeThumbnailUrl(
+            deco.cardUrl,
+            height: kDynDecorateHeight.cacheSize(context),
+          ),
         );
         final fanNumStr = deco.fan?.numStr;
         if (fanNumStr != null && fanNumStr.isNotEmpty) {

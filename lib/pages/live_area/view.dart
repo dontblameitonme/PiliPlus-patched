@@ -115,33 +115,24 @@ class _LiveAreaPageState extends State<LiveAreaPage> {
                                                 theme: theme,
                                                 item: item,
                                                 onPressed: () {
-                                                  // success
-                                                  bool? isFav = _controller
-                                                      .favInfo[item.id];
-                                                  if (isFav == true) {
-                                                    _controller.favInfo[item
-                                                            .id] =
-                                                        false;
+                                                  final id = item.id;
+                                                  if (id == null) return;
+                                                  if (_controller.favIds
+                                                      .contains(id)) {
+                                                    _controller.favIds.remove(
+                                                      id,
+                                                    );
                                                     _controller.favState
                                                       ..value.data.remove(item)
                                                       ..refresh();
-                                                    (context as Element)
-                                                        .markNeedsBuild();
-                                                  } else {
-                                                    // check
-                                                    if (_controller
-                                                        .favState
-                                                        .value
-                                                        .isSuccess) {
-                                                      _controller.favInfo[item
-                                                              .id] =
-                                                          true;
-                                                      _controller.favState
-                                                        ..value.data.add(item)
-                                                        ..refresh();
-                                                      (context as Element)
-                                                          .markNeedsBuild();
-                                                    }
+                                                  } else if (_controller
+                                                      .favState
+                                                      .value
+                                                      .isSuccess) {
+                                                    _controller.favIds.add(id);
+                                                    _controller.favState
+                                                      ..value.data.add(item)
+                                                      ..refresh();
                                                   }
                                                 },
                                               );
@@ -202,9 +193,10 @@ class _LiveAreaPageState extends State<LiveAreaPage> {
                         item: item,
                         onPressed: () {
                           response.remove(item);
-                          _controller
-                            ..favInfo[item.id] = false
-                            ..favState.refresh();
+                          if (item.id case final id?) {
+                            _controller.favIds.remove(id);
+                          }
+                          _controller.favState.refresh();
                         },
                       ),
                     )
@@ -270,30 +262,23 @@ class _LiveAreaPageState extends State<LiveAreaPage> {
               top: 0,
               right: 16,
               child: Obx(() {
-                if (_controller.isEditing.value) {
-                  if (_controller.favState.value case Success(
-                    :final response,
-                  )) {
-                    bool? isFav = _controller.favInfo[item.id];
-                    if (isFav == null) {
-                      isFav = response.contains(item);
-                      _controller.favInfo[item.id] = isFav;
-                    }
-                    return iconButton(
-                      size: 17,
-                      iconSize: 13,
-                      icon: isFav
-                          ? const Icon(MdiIcons.check)
-                          : const Icon(MdiIcons.plus),
-                      bgColor: isFav
-                          ? theme.colorScheme.onInverseSurface
-                          : theme.colorScheme.secondaryContainer,
-                      iconColor: isFav
-                          ? theme.colorScheme.outline
-                          : theme.colorScheme.onSecondaryContainer,
-                      onPressed: onPressed,
-                    );
-                  }
+                if (_controller.isEditing.value &&
+                    _controller.favState.value.isSuccess) {
+                  final isFav = _controller.favIds.contains(item.id);
+                  return iconButton(
+                    size: 17,
+                    iconSize: 13,
+                    icon: isFav
+                        ? const Icon(MdiIcons.check)
+                        : const Icon(MdiIcons.plus),
+                    bgColor: isFav
+                        ? theme.colorScheme.onInverseSurface
+                        : theme.colorScheme.secondaryContainer,
+                    iconColor: isFav
+                        ? theme.colorScheme.outline
+                        : theme.colorScheme.onSecondaryContainer,
+                    onPressed: onPressed,
+                  );
                 }
                 return const SizedBox.shrink();
               }),

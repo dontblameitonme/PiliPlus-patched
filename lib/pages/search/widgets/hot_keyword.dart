@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/models_new/search/search_trending/list.dart';
+import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
@@ -64,7 +65,10 @@ class SliverHotKeyword extends StatelessWidget {
                               child: CachedNetworkImage(
                                 height: 15,
                                 isCacheWidth: false,
-                                imageUrl: ImageUtils.thumbnailUrl(i.icon!),
+                                imageUrl: ImageUtils.thumbnailUrl(
+                                  i.icon!,
+                                  height: 15.cacheSize(context),
+                                ),
                               ),
                             )
                           else if (i.showLiveIcon == true)

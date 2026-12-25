@@ -9,10 +9,7 @@ class RuleFilterAdapter extends TypeAdapter<RuleFilter> {
   RuleFilter read(BinaryReader reader) {
     return RuleFilter(
       reader.readStringList(),
-      reader
-          .readStringList()
-          .map((i) => RegExp(i, caseSensitive: false))
-          .toList(),
+      RuleFilter.compileRegExpList(reader.readStringList()),
       reader.readStringList().toSet(),
     );
   }

@@ -28,6 +28,7 @@ class CreateVotePage extends StatefulWidget {
 }
 
 class _CreateVotePageState extends State<CreateVotePage> {
+  final String _tag = Utils.generateRandomString(8);
   late final CreateVoteController _controller;
   late final imagePicker = ImagePicker();
 
@@ -38,8 +39,14 @@ class _CreateVotePageState extends State<CreateVotePage> {
     super.initState();
     _controller = Get.put(
       CreateVoteController(widget.voteId),
-      tag: Utils.generateRandomString(8),
+      tag: _tag,
     );
+  }
+
+  @override
+  void dispose() {
+    Get.delete<CreateVoteController>(tag: _tag);
+    super.dispose();
   }
 
   @override

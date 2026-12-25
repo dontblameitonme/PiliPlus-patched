@@ -1086,10 +1086,8 @@ class VideoDetailController extends GetxController
       }
       if (isClosed) return null;
       String sub = buffer.toString();
-      sub = await compute<List, String>(
-        SubtitleUtils.json2Vtt,
-        jsonDecode(sub)['body'],
-      );
+      // [PATCH PERF-25] 直接将原始字幕字符串送入 isolate，避免主线程先 jsonDecode 再跨 isolate 拷贝整棵列表
+      sub = await compute<String, String>(_decodeSubtitleAndToVtt, sub);
       if (isClosed) return null;
       data = (isData: true, id: sub);
       vttSubtitles[length] = data;
@@ -1672,3 +1670,7 @@ class VideoDetailController extends GetxController
     }
   }
 }
+
+// [PATCH PERF-25] 在 isolate 内完成字幕 jsonDecode 与 json2Vtt，减少主线程解析与跨 isolate 列表拷贝
+String _decodeSubtitleAndToVtt(String raw) =>
+    SubtitleUtils.json2Vtt(jsonDecode(raw)['body']);

@@ -45,6 +45,7 @@ import 'package:PiliPlus/utils/danmaku_utils.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/selectable_region_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -244,6 +245,15 @@ class ReplyItemGrpc extends StatelessWidget {
     'replyPatternCache',
   );
 
+  // [PATCH PERF-25] 纯文本评论（无表情/话题/@/链接）复用预编译默认正则，避免逐条编译含 urlRegex 的新 RegExp
+  static final _defaultPattern = RegExp(
+    [
+      r'(?:\d+[:：])?\d+[:：]\d+',
+      r'\{vote:\d+?\}',
+      Constants.urlRegex.pattern,
+    ].join('|'),
+  );
+
   static RegExp _buildPattern(Content content) {
     final List<String> specialTokens = [
       ...content.emotes.keys,
@@ -251,6 +261,9 @@ class ReplyItemGrpc extends StatelessWidget {
       ...content.atNameToMid.keys.map((e) => '@$e'),
       ...content.urls.keys,
     ];
+    if (specialTokens.isEmpty) {
+      return _defaultPattern;
+    }
     final String patternStr = [
       ...specialTokens.map(RegExp.escape),
       r'(?:\d+[:：])?\d+[:：]\d+',
@@ -343,7 +356,8 @@ class ReplyItemGrpc extends StatelessWidget {
       int? maxLines;
       TextOverflow? overflow;
       if (replyLevel == 1) {
-        maxLines = 6;
+        // [PATCH BUG-22] 恢复用户自定义评论折叠行数设置（合并后误硬编码为 6）
+        maxLines = replyLengthLimit;
         overflow = .visible;
       }
 
@@ -457,7 +471,10 @@ class ReplyItemGrpc extends StatelessWidget {
         height: kReplyGarbHeight,
         isCacheWidth: false,
         gaplessPlayback: true,
-        imageUrl: ImageUtils.safeThumbnailUrl(garb.cardImage),
+        imageUrl: ImageUtils.safeThumbnailUrl(
+          garb.cardImage,
+          height: kReplyGarbHeight.cacheSize(context),
+        ),
       );
       if (garb.hasCardNumber()) {
         fanNum = Text(
@@ -917,7 +934,10 @@ class ReplyItemGrpc extends StatelessWidget {
               height: 19,
               isCacheWidth: false,
               color: colorScheme.primary,
-              imageUrl: ImageUtils.thumbnailUrl(url.prefixIcon),
+              imageUrl: ImageUtils.thumbnailUrl(
+                url.prefixIcon,
+                height: 19.cacheSize(context),
+              ),
             ),
           ),
         TextSpan(
@@ -957,6 +977,11 @@ class ReplyItemGrpc extends StatelessWidget {
         spanChildren.addAll(children);
       }
     }
+
+    // [PATCH PERF-25] 将 _videoTag() 与 timeLength 查询提到 splitMapJoin 外，避免每条时间戳重复查找控制器
+    String? cachedVideoTag;
+    int? cachedTimeLength;
+    bool videoLookupDone = false;
 
     // 分割文本并处理每个部分
     content.message.splitMapJoin(
@@ -1017,16 +1042,21 @@ class ReplyItemGrpc extends StatelessWidget {
           matchStr = matchStr.replaceAll('：', ':');
           bool isValid = false;
           // 零异常开销：不在 build 中 try-catch Get.find
-          final String? videoTag = _videoTag();
-          if (videoTag != null &&
-              Get.isRegistered<VideoDetailController>(tag: videoTag)) {
-            final timeLength = Get.find<VideoDetailController>(
-              tag: videoTag,
-            ).data.timeLength;
-            if (timeLength != null) {
-              isValid =
-                  DurationUtils.parseDuration(matchStr) * 1000 <= timeLength;
+          if (!videoLookupDone) {
+            videoLookupDone = true;
+            cachedVideoTag = _videoTag();
+            if (cachedVideoTag != null &&
+                Get.isRegistered<VideoDetailController>(tag: cachedVideoTag)) {
+              cachedTimeLength = Get.find<VideoDetailController>(
+                tag: cachedVideoTag,
+              ).data.timeLength;
             }
+          }
+          final videoTag = cachedVideoTag;
+          final timeLength = cachedTimeLength;
+          if (timeLength != null) {
+            isValid =
+                DurationUtils.parseDuration(matchStr) * 1000 <= timeLength;
           }
           spanChildren.add(
             TextSpan(

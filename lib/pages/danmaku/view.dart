@@ -12,6 +12,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// 传入播放器控制器，监听播放进度，加载对应弹幕
 class PlDanmaku extends StatefulWidget {
+  static final Expando<Object> _specialDmCache = Expando<Object>('specialDm');
+  static final _nullSentinel = Object();
+
   final int cid;
   final PlPlayerController playerController;
   final bool isPipMode;
@@ -130,11 +133,19 @@ class _PlDanmakuState extends State<PlDanmaku> {
         if (e.weight < danmakuWeight) continue;
         if (e.mode == 7) {
           try {
+            // [PATCH PERF-25] 缓存特殊弹幕 jsonDecode 结果，避免 seek/回放或 100ms tick 重复解析
+            final cached = PlDanmaku._specialDmCache[e] ??= (jsonDecode(
+              e.content.contains('\n')
+                  ? e.content.replaceAll('\n', '\\n')
+                  : e.content,
+            ) ?? PlDanmaku._nullSentinel);
+            final decoded = cached is List ? cached : null;
+            if (decoded == null) continue;
             _controller!.addDanmaku(
               SpecialDanmakuContentItem.fromList(
                 DmUtils.decimalToColor(e.color),
                 e.fontsize.toDouble(),
-                jsonDecode(e.content.replaceAll('\n', '\\n')),
+                decoded,
                 extra: VideoDanmaku(
                   id: e.id.toInt(),
                   mid: e.midHash,

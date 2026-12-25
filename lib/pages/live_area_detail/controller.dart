@@ -4,7 +4,7 @@ import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/live/live_area_list/area_item.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
-import 'package:get/get_state_manager/src/rx_flutter/rx_ticket_provider_mixin.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' show TabController;
 
 class LiveAreaDetailController
@@ -16,7 +16,8 @@ class LiveAreaDetailController
 
   TabController? tabController;
 
-  bool showFirstFrame = false;
+  // [PATCH PERF-25] 使用 RxBool 下沉首帧封面切换，避免 setState 重建所有保活 Tab 网格
+  final RxBool showFirstFrame = false.obs;
 
   @override
   void onInit() {
@@ -27,13 +28,16 @@ class LiveAreaDetailController
   @override
   List<AreaItem>? getDataList(List<AreaItem>? response) {
     if (response != null && response.isNotEmpty) {
-      assert(tabController == null);
       final initialIndex = max(0, response.indexWhere((e) => e.id == areaId));
-      tabController = TabController(
-        length: response.length,
-        initialIndex: initialIndex,
-        vsync: this,
-      );
+      // [PATCH BUG-22] 重载时安全复用或替换旧 TabController，避免 assert 崩溃与泄漏
+      if (tabController?.length != response.length) {
+        tabController?.dispose();
+        tabController = TabController(
+          length: response.length,
+          initialIndex: initialIndex,
+          vsync: this,
+        );
+      }
     }
     return response;
   }

@@ -615,7 +615,7 @@ Future<void> audioNormalization(
       String param = '';
       await showDialog(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: const Text('自定义参数'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -633,14 +633,16 @@ Future<void> audioNormalization(
               onPressed: Get.back,
               child: Text(
                 '取消',
-                style: TextStyle(color: ColorScheme.of(context).outline),
+                style: TextStyle(color: ColorScheme.of(dialogContext).outline),
               ),
             ),
             TextButton(
               onPressed: () {
+                // [PATCH BUG-22] 使用外层 context 递归弹窗，避免关闭 dialogContext 后引用已销毁元素
                 Get.back();
                 GStorage.setting.put(key, param);
                 if (!fallback &&
+                    context.mounted &&
                     AudioNormalization.loudnormRegExp.hasMatch(param)) {
                   audioNormalization(context, setState, fallback: true);
                 }

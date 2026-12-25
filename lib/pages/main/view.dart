@@ -243,7 +243,7 @@ class _MainAppState extends PopScopeState<MainApp>
       }
     }
 
-    return bottomNav;
+    return RepaintBoundary(child: bottomNav);
   }
 
   Widget _sideBar() {

@@ -32,10 +32,11 @@ class DownloadManager {
     int received;
 
     final file = File(path);
-    if (file.existsSync()) {
+    // [PATCH PERF-25] 使用异步文件 IO 替代同步 existsSync/createSync
+    if (await file.exists()) {
       received = await file.length();
     } else {
-      file.createSync(recursive: true);
+      await file.create(recursive: true);
       received = 0;
     }
 
@@ -49,7 +50,7 @@ class DownloadManager {
       } catch (_) {}
       if (_status == DownloadStatus.downloading) {
         _status = DownloadStatus.failDownload;
-        if (delete && file.existsSync()) {
+        if (delete && await file.exists()) {
           await file.tryDel();
         }
       }

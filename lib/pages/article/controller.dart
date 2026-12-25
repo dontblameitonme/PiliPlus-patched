@@ -19,6 +19,8 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/url_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as parser;
 
 class ArticleController extends CommonDynController
     with
@@ -48,6 +50,8 @@ class ArticleController extends CommonDynController
   final RxBool isLoaded = false.obs;
   DynamicItemModel? opusData; // 标题信息从summary获取, 动态没有favorite
   ArticleViewData? articleData;
+  // [PATCH PERF-25] HTML 解析结果缓存于控制器，避免 Obx 重建时反复 parser.parse
+  List<dom.Element>? htmlChildren;
   final stats = Rxn<ModuleStatModel>();
 
   List<ArticleContentModel>? get opus =>
@@ -149,6 +153,9 @@ class ArticleController extends CommonDynController
     final res = await DynamicsHttp.articleView(cvId: cvid);
     if (res case Success(:final response)) {
       articleData = response;
+      htmlChildren = response.content != null && response.type != 3
+          ? parser.parse(response.content!).body?.children
+          : null;
       summary
         ..author ??= response.author
         ..title ??= response.title

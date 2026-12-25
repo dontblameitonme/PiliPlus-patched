@@ -428,8 +428,9 @@ class _MediaPageState extends CommonPageState<MinePage>
     );
   }
 
+  // [PATCH PERF-25] 延迟 350ms 避开 300ms 退页动画，减少返回动画期间的列表刷新卡顿
   void _autoRefresh(MineRefreshMixin tabCtr) => Timer(
-    const Duration(milliseconds: 150),
+    const Duration(milliseconds: 350),
     () => tabCtr.onRefresh(isManual: false),
   );
 

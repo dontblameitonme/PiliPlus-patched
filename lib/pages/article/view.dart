@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/style.dart';
@@ -44,7 +43,6 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
-import 'package:html/parser.dart' as parser;
 import 'package:material_ui/material_ui.dart';
 
 class ArticlePage extends StatefulWidget {
@@ -206,8 +204,8 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
               );
             }
             // if (kDebugMode) debugPrint('html page');
-            final res = parser.parse(controller.articleData!.content!);
-            if (res.body!.children.isEmpty) {
+            final children = controller.htmlChildren;
+            if (children == null || children.isEmpty) {
               content = SliverToBoxAdapter(
                 child: htmlRender(
                   context: context,
@@ -217,11 +215,11 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
             } else {
               content = SliverListReverse.separated(
                 reverse: reverse,
-                itemCount: res.body!.children.length,
+                itemCount: children.length,
                 itemBuilder: (context, index) {
                   return htmlRender(
                     context: context,
-                    element: res.body!.children[index],
+                    element: children[index],
                   );
                 },
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -590,9 +588,11 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
               gaplessPlayback: true,
               fit: pic.isLongPic == true ? .cover : null,
               imageUrl: ImageUtils.thumbnailUrl(pic.url, quality: 60),
-              fadeInDuration: const Duration(milliseconds: 120),
-              fadeOutDuration: const Duration(milliseconds: 120),
-              placeholder: (_, _) => Image.asset(Assets.loading),
+              // [PATCH PERF-25] 移除 120ms 淡入与 Assets.loading 占位解码
+              fadeInDuration: Duration.zero,
+              placeholder: (_, _) => ColoredBox(
+                color: colorScheme.onInverseSurface.withValues(alpha: 0.4),
+              ),
             );
             if (!(pic.isLongPic ?? false) &&
                 pic.width != null &&

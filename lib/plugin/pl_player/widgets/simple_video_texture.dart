@@ -29,10 +29,16 @@ class SimpleVideoState extends State<SimpleVideo> {
       widget.controller.player.state.height > 0;
 
   late final StreamSubscription<(int, int)> _subscription;
+  // [PATCH PERF-25] 缓存 Listenable.merge，避免缩放等高频重建时重复分配
+  late Listenable _listenable;
 
   @override
   void initState() {
     super.initState();
+    _listenable = Listenable.merge([
+      widget.controller.id,
+      widget.controller.rect,
+    ]);
     // --------------------------------------------------
     // Do not show the video frame until width & height are available.
     // Since [ValueNotifier<Rect?>] inside [VideoController] only gets updated by the render loop (i.e. it will not fire when video's width & height are not available etc.), it's important to handle this separately here.
@@ -44,6 +50,17 @@ class SimpleVideoState extends State<SimpleVideo> {
         widget.controller.rect.notifyListeners();
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(SimpleVideo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _listenable = Listenable.merge([
+        widget.controller.id,
+        widget.controller.rect,
+      ]);
+    }
   }
 
   @override
@@ -62,7 +79,7 @@ class SimpleVideoState extends State<SimpleVideo> {
   Widget build(BuildContext context) {
     final ctr = widget.controller;
     return ListenableBuilder(
-      listenable: Listenable.merge([ctr.id, ctr.rect]),
+      listenable: _listenable,
       builder: (context, _) {
         final id = ctr.id.value;
         final rect = ctr.rect.value;

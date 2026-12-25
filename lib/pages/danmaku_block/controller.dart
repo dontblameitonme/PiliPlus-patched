@@ -36,9 +36,9 @@ class DanmakuBlockController extends GetxController
     final result = await DanmakuFilterHttp.danmakuFilter();
     SmartDialog.dismiss();
     if (result case Success(:final response)) {
-      rules[0].addAll(response.rule);
-      rules[1].addAll(response.rule1);
-      rules[2].addAll(response.rule2);
+      rules[0].assignAll(response.rule);
+      rules[1].assignAll(response.rule1);
+      rules[2].assignAll(response.rule2);
       if (response.toast case final toast?) {
         SmartDialog.showToast(toast);
       }
@@ -52,14 +52,15 @@ class DanmakuBlockController extends GetxController
     final res = await DanmakuFilterHttp.danmakuFilterDel(ids: id);
     SmartDialog.dismiss();
     if (res.isSuccess) {
-      rules[tabIndex].removeAt(itemIndex);
+      // [PATCH BUG-22] 按 id 移除，避免并发删除时过期 index 越界或删错条目
+      rules[tabIndex].removeWhere((e) => e.id == id);
       SmartDialog.showToast('删除成功');
     } else {
       res.toast();
     }
   }
 
-  Future<void> danmakuFilterAdd({
+  Future<bool> danmakuFilterAdd({
     required String filter,
     required int type,
   }) async {
@@ -75,8 +76,10 @@ class DanmakuBlockController extends GetxController
     if (res case Success(:final response)) {
       rules[type].add(response);
       SmartDialog.showToast('添加成功');
+      return true;
     } else {
       res.toast();
+      return false;
     }
   }
 }

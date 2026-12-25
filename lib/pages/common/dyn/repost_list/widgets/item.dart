@@ -20,7 +20,8 @@ import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_navigation/src/extension_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
-class DynRepostItem extends StatelessWidget {
+// [PATCH BUG-22] 改为 StatefulWidget 统一回收 NoDeadlineTapGestureRecognizer，避免列表滚动泄漏
+class DynRepostItem extends StatefulWidget {
   const DynRepostItem({
     super.key,
     required this.item,
@@ -29,7 +30,42 @@ class DynRepostItem extends StatelessWidget {
   final DynamicItem item;
 
   @override
+  State<DynRepostItem> createState() => _DynRepostItemState();
+}
+
+class _DynRepostItemState extends State<DynRepostItem> {
+  final List<NoDeadlineTapGestureRecognizer> _recognizers = [];
+
+  void _disposeRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  NoDeadlineTapGestureRecognizer _track(NoDeadlineTapGestureRecognizer r) {
+    _recognizers.add(r);
+    return r;
+  }
+
+  @override
+  void didUpdateWidget(covariant DynRepostItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.item, widget.item)) {
+      _disposeRecognizers();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    _disposeRecognizers();
+    final item = widget.item;
     ModuleAuthor? moduleAuthor;
     ModuleOpusSummary? moduleOpusSummary = item.extend.hasOpusSummary()
         ? item.extend.opusSummary
@@ -140,6 +176,7 @@ class DynRepostItem extends StatelessWidget {
                                 context,
                                 colorScheme,
                                 moduleOpusSummary.summary.text.nodes,
+                                _track,
                               ),
                             ),
                           ),
@@ -151,6 +188,7 @@ class DynRepostItem extends StatelessWidget {
                               children: _parseDesc(
                                 colorScheme,
                                 moduleDesc.desc,
+                                _track,
                               ),
                             ),
                           ),
@@ -178,6 +216,7 @@ List<InlineSpan> _parseSummary(
   BuildContext context,
   ColorScheme colorScheme,
   List<TextNode> nodes,
+  NoDeadlineTapGestureRecognizer Function(NoDeadlineTapGestureRecognizer) track,
 ) {
   final children = <InlineSpan>[];
   for (final e in nodes) {
@@ -244,11 +283,13 @@ List<InlineSpan> _parseSummary(
                   TextSpan(
                     text: '投票：${e.rawText}',
                     style: TextStyle(color: colorScheme.primary),
-                    recognizer: (NoDeadlineTapGestureRecognizer()
-                      ..onTap = () => showVoteDialog(
-                        context,
-                        int.tryParse(link.bizId) ?? -1,
-                      )),
+                    recognizer: track(
+                      NoDeadlineTapGestureRecognizer()
+                        ..onTap = () => showVoteDialog(
+                          context,
+                          int.tryParse(link.bizId) ?? -1,
+                        ),
+                    ),
                   ),
                 );
 
@@ -284,8 +325,10 @@ List<InlineSpan> _parseSummary(
                 TextSpan(
                   text: link.hasShowText() ? link.showText.words : e.rawText,
                   style: TextStyle(color: colorScheme.primary),
-                  recognizer: (NoDeadlineTapGestureRecognizer()
-                    ..onTap = () => PiliScheme.routePushFromUrl(link.link)),
+                  recognizer: track(
+                    NoDeadlineTapGestureRecognizer()
+                      ..onTap = () => PiliScheme.routePushFromUrl(link.link),
+                  ),
                 ),
               );
           }
@@ -297,7 +340,11 @@ List<InlineSpan> _parseSummary(
   return children;
 }
 
-List<InlineSpan> _parseDesc(ColorScheme colorScheme, List<Description> desc) {
+List<InlineSpan> _parseDesc(
+  ColorScheme colorScheme,
+  List<Description> desc,
+  NoDeadlineTapGestureRecognizer Function(NoDeadlineTapGestureRecognizer) track,
+) {
   final children = <InlineSpan>[];
   for (final e in desc) {
     switch (e.type) {
@@ -326,8 +373,10 @@ List<InlineSpan> _parseDesc(ColorScheme colorScheme, List<Description> desc) {
             text: e.text,
             style: hasUri ? TextStyle(color: colorScheme.primary) : null,
             recognizer: hasUri
-                ? (NoDeadlineTapGestureRecognizer()
-                    ..onTap = () => PiliScheme.routePushFromUrl(e.uri))
+                ? track(
+                    NoDeadlineTapGestureRecognizer()
+                      ..onTap = () => PiliScheme.routePushFromUrl(e.uri),
+                  )
                 : null,
           ),
         );

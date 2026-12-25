@@ -125,16 +125,14 @@ class _HomePageState extends CommonPageState<HomePage>
         );
       }
       if (_homeController.showTopBar case final showTopBar?) {
-        // [PATCH PERF-05] 顶栏加 RepaintBoundary，动画时长 300/500ms -> 200/250ms
+        // [PATCH PERF-05/PERF-25] 移除 AnimatedOpacity（消除离屏 saveLayer 与双动画控制器），仅保留单动画容器裁剪
         return RepaintBoundary(
           child: Obx(() {
             final showSearchBar = showTopBar.value;
-            return AnimatedOpacity(
-              opacity: showSearchBar ? 1 : 0,
-              duration: const Duration(milliseconds: 200),
+            return ClipRect(
               child: AnimatedContainer(
                 curve: Curves.easeInOutCubicEmphasized,
-                duration: const Duration(milliseconds: 250),
+                duration: const Duration(milliseconds: 220),
                 height: showSearchBar ? Style.topBarHeight : 0,
                 padding: padding,
                 child: child,

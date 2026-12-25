@@ -77,6 +77,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
   late final StreamSubscription _listener;
   late final UgcIntroController introController;
   late final videoDetailCtr = introController.videoDetailCtr;
+  bool _hasExpandedInfos = false;
 
   @override
   void initState() {
@@ -134,15 +135,22 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
             ..._infos(videoDetail)
           else
             Obx(
-              () => AnimatedHeightWidgetExt(
-                expand: introController.expand.value,
-                duration: const Duration(milliseconds: 300),
-                child: TranslucentColumn(
-                  mainAxisSize: .min,
-                  crossAxisAlignment: .start,
-                  children: _infos(videoDetail),
-                ),
-              ),
+              () {
+                final expanded = introController.expand.value;
+                if (expanded) _hasExpandedInfos = true;
+                return AnimatedHeightWidgetExt(
+                  expand: expanded,
+                  duration: const Duration(milliseconds: 300),
+                  // [PATCH PERF-25] 首次展开前不构建 _infos 子树，减轻首次进入视频页首帧开销
+                  child: _hasExpandedInfos
+                      ? TranslucentColumn(
+                          mainAxisSize: .min,
+                          crossAxisAlignment: .start,
+                          children: _infos(videoDetail),
+                        )
+                      : const SizedBox.shrink(),
+                );
+              },
             ),
           Obx(
             () => introController.status.value

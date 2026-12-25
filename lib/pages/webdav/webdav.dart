@@ -89,10 +89,21 @@ class WebDav {
     }
     try {
       final path = '${config.directory}/${_getFileName()}';
+      // [PATCH BUG-22] 先写入临时文件再覆盖，避免上传中断导致远端旧备份丢失
+      final tmpPath = '$path.tmp';
+      final bytes = utf8.encode(data);
       try {
-        await client.remove(path);
-      } catch (_) {}
-      await client.write(path, utf8.encode(data));
+        await client.write(tmpPath, bytes);
+        try {
+          await client.remove(path);
+        } catch (_) {}
+        await client.rename(tmpPath, path, true);
+      } catch (_) {
+        try {
+          await client.remove(tmpPath);
+        } catch (_) {}
+        await client.write(path, bytes);
+      }
       SmartDialog.showToast('备份成功');
     } catch (e) {
       SmartDialog.showToast('备份失败: $e');

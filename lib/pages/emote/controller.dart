@@ -18,10 +18,12 @@ class EmotePanelController extends CommonListController<List<Package>?, Package>
   @override
   bool customHandleResponse(bool isRefresh, Success<List<Package>?> response) {
     if (response.response?.isNotEmpty == true) {
-      tabController = TabController(
-        length: response.response!.length,
-        vsync: this,
-      );
+      final len = response.response!.length;
+      // [PATCH BUG-22] 重载时释放旧 TabController（length 相同时复用）
+      if (tabController?.length != len) {
+        tabController?.dispose();
+        tabController = TabController(length: len, vsync: this);
+      }
     }
     loadingState.value = response;
     return true;

@@ -73,12 +73,23 @@ class LoginPageController extends GetxController
     super.onClose();
   }
 
+  // [PATCH BUG-22] 修复退页后仍启动 QR 轮询、轮询异常永久卡死 _isReq、并发 refresh 及误 Get.back
+  bool _isRefreshingQr = false;
   Future<void> refreshQRCode() async {
+    if (_isRefreshingQr || isClosed) return;
+    _isRefreshingQr = true;
     final res = await LoginHttp.getHDcode();
+    _isRefreshingQr = false;
+    if (isClosed) return;
     if (res case Success(:final response)) {
       qrCodeTimer?.cancel();
+      _isReq = false;
       codeInfo.value = res;
       qrCodeTimer = Timer.periodic(const Duration(milliseconds: 1000), (t) {
+        if (isClosed || !identical(t, qrCodeTimer) || !t.isActive) {
+          t.cancel();
+          return;
+        }
         final left = 180 - t.tick;
         if (left <= 0) {
           t.cancel();
@@ -90,23 +101,28 @@ class LoginPageController extends GetxController
         if (_isReq || tabController.index != 2) return;
 
         _isReq = true;
-        LoginHttp.codePoll(response.authCode).then((value) async {
-          _isReq = false;
-          if (value['status']) {
-            t.cancel();
-            statusQRCode.value = '扫码成功';
-            await setAccount(
-              value['data'],
-              value['data']['cookie_info']['cookies'],
-            );
-            Get.back();
-          } else if (value['code'] == 86038) {
-            t.cancel();
-            qrCodeLeftTime.value = 0;
-          } else {
-            statusQRCode.value = value['msg'];
-          }
-        });
+        LoginHttp.codePoll(response.authCode)
+            .then((value) async {
+              if (isClosed || !identical(t, qrCodeTimer) || !t.isActive) {
+                return;
+              }
+              if (value['status']) {
+                t.cancel();
+                statusQRCode.value = '扫码成功';
+                await setAccount(
+                  value['data'],
+                  value['data']['cookie_info']['cookies'],
+                );
+                if (!isClosed) Get.back();
+              } else if (value['code'] == 86038) {
+                t.cancel();
+                qrCodeLeftTime.value = 0;
+              } else {
+                statusQRCode.value = value['msg'];
+              }
+            })
+            .catchError((_) {})
+            .whenComplete(() => _isReq = false);
       });
     }
   }
@@ -231,14 +247,19 @@ class LoginPageController extends GetxController
               Map.fromEntries(
                 cookieTextController.text.split(';').map((item) {
                   final list = item.split('=');
-                  return MapEntry(list.first, list.skip(1).join());
+                  return MapEntry(
+                    list.first.trim(),
+                    list.skip(1).join('=').trim(),
+                  );
                 }),
               ),
             ),
           ).onChange();
-          if (!Accounts.main.isLogin) await switchAccountDialog(Get.context!);
+          if (!Accounts.main.isLogin && !isClosed) {
+            await switchAccountDialog(Get.context!);
+          }
           SmartDialog.showToast('登录成功');
-          Get.back();
+          if (!isClosed) Get.back();
         } catch (e) {
           SmartDialog.showToast("登录失败: $e");
         }
@@ -447,14 +468,14 @@ class LoginPageController extends GetxController
                     );
                     return;
                   }
-                  Get.back();
+                  if (!isClosed) Get.back();
                   SmartDialog.showToast('正在保存身份信息');
                   TextInput.finishAutofillContext();
                   await setAccount(
                     data['token_info'],
                     data['cookie_info']['cookies'],
                   );
-                  Get.back();
+                  if (!isClosed) Get.back();
                 },
                 child: const Text("确认"),
               ),
@@ -473,7 +494,7 @@ class LoginPageController extends GetxController
       SmartDialog.showToast('正在保存身份信息');
       TextInput.finishAutofillContext();
       await setAccount(data['token_info'], data['cookie_info']['cookies']);
-      Get.back();
+      if (!isClosed) Get.back();
     } else {
       // handle login result
       switch (res['code']) {
@@ -534,7 +555,7 @@ class LoginPageController extends GetxController
       SmartDialog.showToast('登录成功');
       final data = res['data'];
       await setAccount(data['token_info'], data['cookie_info']['cookies']);
-      Get.back();
+      if (!isClosed) Get.back();
     } else {
       SmartDialog.showToast(res['msg']);
     }
@@ -602,6 +623,7 @@ class LoginPageController extends GetxController
       smsSendTimestamp = DateTime.now().millisecondsSinceEpoch;
       smsSendCooldown.value = 60;
       captchaKey = res['data']['captcha_key'];
+      smsSendCooldownTimer?.cancel();
       smsSendCooldownTimer = Timer.periodic(const Duration(seconds: 1), (
         timer,
       ) {

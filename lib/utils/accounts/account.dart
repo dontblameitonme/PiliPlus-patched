@@ -107,9 +107,13 @@ class LoginAccount extends Account {
   @override
   late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
 
+  // [PATCH BUG-22] csrf 改为可变缓存，在 refreshToken 更新 bili_jct 后保持同步
+  String? _csrf;
   @override
-  late final String csrf =
+  String get csrf => _csrf ??=
       cookieJar.domainCookies['bilibili.com']!['/']!['bili_jct']!.cookie.value;
+
+  Future<void>? _refreshing;
 
   bool _hasDelete = false;
 
@@ -166,7 +170,16 @@ class LoginAccount extends Account {
 
   static int get _nowInSeconds => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-  Future<void> refreshTokenIfNeeded([_]) async {
+  Future<void> refreshTokenIfNeeded([_]) {
+    // [PATCH BUG-22] 并发调用复用同一个 in-flight refresh Future，避免重复轮换 refresh_token
+    final existing = _refreshing;
+    if (existing != null) return existing;
+    return _refreshing = _doRefreshTokenIfNeeded().whenComplete(
+      () => _refreshing = null,
+    );
+  }
+
+  Future<void> _doRefreshTokenIfNeeded() async {
     try {
       var expiresIn = _expiresIn;
       if (kDebugMode) {
@@ -230,6 +243,7 @@ class LoginAccount extends Account {
               final value = cookie['value'];
               switch (cookie['name']) {
                 case 'bili_jct':
+                  _csrf = value;
                   onSaveCookie(key: 'bili_jct', value: value);
                 case 'DedeUserID':
                   onSaveCookie(key: 'DedeUserID', value: value);
