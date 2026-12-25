@@ -5,7 +5,7 @@ class AppBarAni extends StatefulWidget {
   const AppBarAni({
     super.key,
     required this.child,
-    required this.controller,
+    required this.toolbarAnimCtr,
     required this.isTop,
     required this.isFullScreen,
     required this.removeSafeArea,
@@ -17,7 +17,7 @@ class AppBarAni extends StatefulWidget {
   final bool lazy;
 
   final Widget child;
-  final AnimationController controller;
+  final AnimationController toolbarAnimCtr;
   final bool isTop;
   final bool isFullScreen;
   final bool removeSafeArea;
@@ -63,16 +63,16 @@ class _AppBarAniState extends State<AppBarAni> {
   Widget build(BuildContext context) {
     // [PATCH PERF-13] skip painting the bar while it is fully hidden.
     return AnimatedBuilder(
-      animation: widget.controller,
+      animation: widget.toolbarAnimCtr,
       builder: (context, child) {
-        final dismissed = widget.controller.isDismissed;
+        final dismissed = widget.toolbarAnimCtr.isDismissed;
         if (!dismissed) _hasShown = true;
         // [PATCH PERF-21] 还没显示过的懒加载控制栏先用空盒占位
         if (widget.lazy && !_hasShown) return const SizedBox.shrink();
         return Offstage(offstage: dismissed, child: child);
       },
       child: SlideTransition(
-        position: widget.controller.drive(
+        position: widget.toolbarAnimCtr.drive(
           widget.isTop ? AppBarAni._topPos : AppBarAni._bottomPos,
         ),
         child: DecoratedBox(
@@ -83,7 +83,7 @@ class _AppBarAniState extends State<AppBarAni> {
           ),
           child: widget.removeSafeArea
               ? widget.child
-              : ViewSafeArea(
+              : ViewSafeArea.only(
                   left: widget.isFullScreen,
                   right: widget.isFullScreen,
                   child: widget.child,

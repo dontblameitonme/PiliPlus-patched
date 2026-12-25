@@ -231,7 +231,7 @@ void main() {
       expect(find.byType(AnimatedBuilder), findsNothing);
     });
 
-    testWidgets('NetworkImgLayer defaults to zero fade durations and solid box', (
+    testWidgets('NetworkImgLayer defaults to zero fadeInDuration and solid box', (
       tester,
     ) async {
       const layer = NetworkImgLayer(
@@ -240,7 +240,6 @@ void main() {
         height: 100,
       );
       expect(layer.fadeInDuration, Duration.zero);
-      expect(layer.fadeOutDuration, Duration.zero);
 
       await tester.pumpWidget(const MaterialApp(home: Scaffold(body: layer)));
       expect(find.byType(ColoredBox), findsWidgets);

@@ -10,40 +10,53 @@ class NetworkImgLayer extends StatelessWidget {
   const NetworkImgLayer({
     super.key,
     required this.src,
-    required this.width,
-    required this.height,
+    required double this.width,
+    required double this.height,
     this.type = .def,
-    // [PATCH PERF-24] 默认关闭淡入/淡出渐变动画，减少快速滑动时多图并发透明度合成
-    this.fadeOutDuration = Duration.zero,
+    // [PATCH PERF-24] 默认关闭淡入动画，减少快速滑动时多图并发透明度合成
     this.fadeInDuration = Duration.zero,
-    this.quality = 1,
+    this.quality = 10,
     this.borderRadius = Style.mdRadius,
-    this.getPlaceHolder,
+    this.placeHolder,
     this.fit = .cover,
     this.alignment = .center,
-    this.cacheWidth,
+    this.isCacheWidth = true,
   });
 
+  const NetworkImgLayer.adaptive({
+    super.key,
+    required this.src,
+    this.type = .def,
+    // [PATCH PERF-24] 默认关闭淡入动画，减少快速滑动时多图并发透明度合成
+    this.fadeInDuration = Duration.zero,
+    this.quality = 10,
+    this.borderRadius = Style.mdRadius,
+    this.placeHolder,
+    this.fit = .cover,
+    this.alignment = .center,
+    this.isCacheWidth = true,
+  }) : width = null,
+       height = null;
+
   final String? src;
-  final double width;
-  final double height;
+  final double? width;
+  final double? height;
   final ImageType type;
-  final Duration fadeOutDuration;
   final Duration fadeInDuration;
   final int quality;
   final BorderRadius borderRadius;
-  final ValueGetter<Widget>? getPlaceHolder;
+  final ValueGetter<Widget?>? placeHolder;
   final BoxFit fit;
   final Alignment alignment;
-  final bool? cacheWidth;
+  final bool isCacheWidth;
 
   static Color? reduceLuxColor = Pref.reduceLuxColor;
   static bool reduce = false;
 
   @override
   Widget build(BuildContext context) {
-    final isEmote = type == ImageType.emote;
-    final isAvatar = type == ImageType.avatar;
+    final isEmote = type == .emote;
+    final isAvatar = type == .avatar;
     if (src?.isNotEmpty == true) {
       Widget child = _buildImage(context, isEmote: isEmote, isAvatar: isAvatar);
       if (isEmote) {
@@ -54,8 +67,13 @@ class NetworkImgLayer extends StatelessWidget {
         return ClipRRect(borderRadius: borderRadius, child: child);
       }
     } else {
-      return getPlaceHolder?.call() ??
-          _placeholder(context, isEmote: isEmote, isAvatar: isAvatar, clip: !isEmote);
+      return placeHolder?.call() ??
+          _placeholder(
+            context,
+            isEmote: isEmote,
+            isAvatar: isAvatar,
+            clip: !isEmote,
+          );
     }
   }
 
@@ -64,36 +82,30 @@ class NetworkImgLayer extends StatelessWidget {
     required bool isEmote,
     required bool isAvatar,
   }) {
-    int? memCacheWidth, memCacheHeight;
-    if (cacheWidth ?? width <= height) {
-      memCacheWidth = width.cacheSize(context);
-    } else {
-      memCacheHeight = height.cacheSize(context);
-    }
+    final memCacheWidth = isCacheWidth ? width?.cacheSize(context) : null;
+    final memCacheHeight = isCacheWidth ? null : height?.cacheSize(context);
     return CachedNetworkImage(
       gaplessPlayback: true,
+      isCacheWidth: isCacheWidth,
       // [PATCH PERF-15] 把解码尺寸同时作为 CDN 缩略图尺寸
       imageUrl: ImageUtils.thumbnailUrl(
         src,
-        quality,
-        memCacheWidth,
-        memCacheHeight,
+        quality: quality,
+        width: memCacheWidth,
+        height: memCacheHeight,
       ),
       width: width,
       height: height,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
       fit: fit,
       alignment: alignment,
-      fadeOutDuration: fadeOutDuration,
       fadeInDuration: fadeInDuration,
-      filterQuality: FilterQuality.low,
-      placeholder: (_, _) =>
-          getPlaceHolder?.call() ??
-          _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
+      filterQuality: .low,
+      placeholder: (_, _) => placeHolder != null
+          ? placeHolder!()
+          : _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
       errorBuilder: (_, _, _) =>
           _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
-      colorBlendMode: reduce ? BlendMode.modulate : null,
+      colorBlendMode: reduce ? .modulate : null,
       color: reduce ? reduceLuxColor : null,
     );
   }

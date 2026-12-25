@@ -178,7 +178,8 @@ abstract final class ImageUtils {
         }
         await SaverGallery.saveFiles(saveList, skipIfExists: false);
       } else {
-        final dst = await FilePicker.getDirectoryPath();
+        final uri = await FilePicker.pickDirectory();
+        final dst = uri?.toFilePath();
         if (dst == null) {
           SmartDialog.showToast('取消保存');
           return false;
@@ -199,9 +200,9 @@ abstract final class ImageUtils {
     r'\.(jpg|jpeg|png|webp|gif|avif)$',
     caseSensitive: false,
   );
-  static String safeThumbnailUrl(String? src) {
+  static String safeThumbnailUrl(String? src, {int quality = 1}) {
     if (src != null && _suffixRegex.hasMatch(src)) {
-      return thumbnailUrl(src);
+      return thumbnailUrl(src, quality: quality);
     }
     return src.http2https;
   }
@@ -210,7 +211,6 @@ abstract final class ImageUtils {
     r'(@(\d+[a-z]_?)*)(\..*)?$',
     caseSensitive: false,
   );
-
   /// [PATCH PERF-15] 按显示尺寸请求 CDN 缩略图的步长（像素）。
   /// 尺寸向上取整到步长的整数倍，让相近尺寸复用同一份 CDN/磁盘缓存
   static const int _sizeStep = 40;
@@ -220,21 +220,21 @@ abstract final class ImageUtils {
   static bool sizedThumbnail = Pref.sizedThumbnail;
 
   static String thumbnailUrl(
-    String? src, [
-    int maxQuality = 1,
+    String? src, {
+    int quality = 1,
     // [PATCH PERF-15] 目标物理像素宽/高（二选一，不传则保持上游行为）
     int? width,
     int? height,
-  ]) {
-    if (src != null && maxQuality != 100) {
-      maxQuality = math.max(maxQuality, GlobalData().imgQuality);
+  }) {
+    if (src != null && quality != 100) {
+      quality = math.max(quality, GlobalData().imgQuality);
       bool hasMatch = false;
       src = src.splitMapJoin(
         _thumbRegex,
         onMatch: (match) {
           hasMatch = true;
           String suffix = match.group(3) ?? '.webp';
-          return '${match.group(1)}_${maxQuality}q$suffix';
+          return '${match.group(1)}_${quality}q$suffix';
         },
         onNonMatch: (String str) {
           return str;
@@ -251,7 +251,7 @@ abstract final class ImageUtils {
             size = '${_bucket(height)}h_';
           }
         }
-        src += '@$size${maxQuality}q.webp';
+        src += '@$size${quality}q.webp';
       }
     }
     return src.http2https;

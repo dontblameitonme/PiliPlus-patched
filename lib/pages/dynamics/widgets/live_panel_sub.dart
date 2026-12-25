@@ -49,10 +49,9 @@ Widget livePanelSub(
                 quality: 40,
               )
             else
-              LayoutBuilder(
-                builder: (context, constraints) => NetworkImgLayer(
-                  width: constraints.maxWidth,
-                  height: constraints.maxWidth / Style.aspectRatio,
+              AspectRatio(
+                aspectRatio: Style.aspectRatio,
+                child: NetworkImgLayer.adaptive(
                   src: live.cover,
                   quality: 40,
                 ),

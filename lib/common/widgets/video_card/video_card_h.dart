@@ -38,6 +38,7 @@ class VideoCardH extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final progress = videoItem.progress;
     return Material(
       type: .transparency,
       child: Stack(
@@ -77,12 +78,11 @@ class VideoCardH extends StatelessWidget {
                               _ => .primary,
                             },
                           ),
-                        if (videoItem.progress != null &&
-                            videoItem.progress != 0) ...[
+                        if (progress != null && progress != 0) ...[
                           PBadge(
-                            text: videoItem.progress == -1
+                            text: progress == -1
                                 ? '已看完'
-                                : '${DurationUtils.formatDuration(videoItem.progress!)}/${DurationUtils.formatDuration(videoItem.duration)}',
+                                : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(videoItem.duration)}',
                             right: 6,
                             bottom: 8,
                             type: .gray,
@@ -95,9 +95,9 @@ class VideoCardH extends StatelessWidget {
                               color: theme.colorScheme.primary,
                               backgroundColor:
                                   theme.colorScheme.secondaryContainer,
-                              progress: videoItem.progress == -1
+                              progress: progress == -1
                                   ? 1
-                                  : videoItem.progress! / videoItem.duration,
+                                  : progress / videoItem.duration,
                             ),
                           ),
                         ] else if (videoItem.duration > 0)

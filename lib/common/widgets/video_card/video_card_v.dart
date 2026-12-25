@@ -6,6 +6,7 @@ import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
+import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
@@ -44,11 +45,9 @@ class VideoCardV extends StatelessWidget {
         break;
       case 'av':
         final bvid = videoItem.bvid ?? IdUtils.av2bv(videoItem.aid!);
-        bool isVertical = false;
+        Dimension? dimension;
         if (videoItem is RcmdVideoItemAppModel) {
-          if (videoItem.uri case final uri?) {
-            isVertical = uri.isVerticalFromUri;
-          }
+          dimension = videoItem.uri?.dimension;
         }
         // [PATCH PERF-24] 不再在点击阶段阻塞等待 ab2cWithDimension，直接推入 /videoV 并发解析 cid
         PageUtils.toVideoPage(
@@ -57,7 +56,7 @@ class VideoCardV extends StatelessWidget {
           cid: videoItem.cid,
           cover: videoItem.cover,
           title: videoItem.title,
-          isVertical: isVertical,
+          dimension: dimension,
         );
         break;
       // 动态
@@ -101,14 +100,27 @@ class VideoCardV extends StatelessWidget {
                     child: _buildCoverStack(coverWidth!, coverHeight!),
                   )
                 else
-                  AspectRatio(
-                    aspectRatio: Style.aspectRatio,
-                    child: LayoutBuilder(
-                      builder: (context, boxConstraints) => _buildCoverStack(
-                        boxConstraints.maxWidth,
-                        boxConstraints.maxHeight,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: Style.aspectRatio,
+                        child: NetworkImgLayer.adaptive(
+                          src: videoItem.cover,
+                          borderRadius: const .vertical(top: .circular(12)),
+                        ),
                       ),
-                    ),
+                      if (videoItem.duration > 0)
+                        PBadge(
+                          bottom: 6,
+                          right: 7,
+                          size: .small,
+                          type: .gray,
+                          text: DurationUtils.formatDuration(
+                            videoItem.duration,
+                          ),
+                        ),
+                    ],
                   ),
                 content(context),
               ],

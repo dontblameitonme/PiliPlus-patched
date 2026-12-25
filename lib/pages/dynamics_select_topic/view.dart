@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
+import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/dynamic/dyn_topic_top/topic_item.dart';
 import 'package:PiliPlus/pages/dynamics_select_topic/controller.dart';
@@ -30,20 +31,20 @@ class SelectTopicPanel extends StatefulWidget {
       context: Get.context!,
       useSafeArea: true,
       isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxWidth: min(600, MediaQuery.shortestSideOf(context)),
-      ),
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        snap: true,
-        minChildSize: 0,
-        maxChildSize: 1,
-        initialChildSize: offset == 0 ? 0.65 : 1,
-        initialScrollOffset: offset,
-        snapSizes: const [0.65],
-        builder: (context, scrollController) => SelectTopicPanel(
-          scrollController: scrollController,
-          onCachePos: onCachePos,
+      constraints: const BoxConstraints(),
+      builder: (context) => ModalBottomSheetLayout.width(
+        child: DraggableScrollableSheet(
+          expand: false,
+          snap: true,
+          minChildSize: 0,
+          maxChildSize: 1,
+          initialChildSize: offset == 0 ? 0.65 : 1,
+          initialScrollOffset: offset,
+          snapSizes: const [0.65],
+          builder: (context, scrollController) => SelectTopicPanel(
+            scrollController: scrollController,
+            onCachePos: onCachePos,
+          ),
         ),
       ),
     );
@@ -188,22 +189,25 @@ class _SelectTopicPanelState
       Loading() => m3eLoading,
       Success<List<TopicItem>?>(:final response) =>
         response != null && response.isNotEmpty
-            ? ListView.builder(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
-                ),
+            ? CustomScrollView(
                 controller: widget.scrollController,
-                itemBuilder: (context, index) {
-                  // [PATCH PERF-07] 提前 4 项预加载下一页（上游为 index == length - 1）
-                  if (index >= response.length - 4) {
-                    _controller.onLoadMore();
-                  }
-                  return DynTopicItem(
-                    item: response[index],
-                    onTap: (item) => Get.back(result: item),
-                  );
-                },
-                itemCount: response.length,
+                slivers: [
+                  ViewSliverSafeArea.bottom(
+                    sliver: SliverList.builder(
+                      itemBuilder: (context, index) {
+                        // [PATCH PERF-07] 提前 4 项预加载下一页（上游为 index == length - 1）
+                        if (index >= response.length - 4) {
+                          _controller.onLoadMore();
+                        }
+                        return DynTopicItem(
+                          item: response[index],
+                          onTap: (item) => Get.back(result: item),
+                        );
+                      },
+                      itemCount: response.length,
+                    ),
+                  ),
+                ],
               )
             : _errWidget(),
       Error(:final errMsg) => _errWidget(errMsg),

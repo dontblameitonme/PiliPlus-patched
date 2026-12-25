@@ -58,7 +58,7 @@ class HistoryItem extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // [PATCH PERF-24] GridMixin 定高横卡直接使用 160x100 尺寸，移除 LayoutBuilder
+                  // [PATCH PERF-24] GridMixin 定高横卡直接使用 100*ratio x 100 尺寸，移除 LayoutBuilder
                   SizedBox(
                     width: 100.0 * Style.aspectRatio,
                     height: 100.0,

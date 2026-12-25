@@ -15,32 +15,42 @@ abstract class CommonSlidePage extends StatefulWidget {
 mixin CommonSlideMixin<T extends CommonSlidePage> on State<T>, TickerProvider {
   static const double offset = 30.0;
   double? _downDx;
+
+  double get width => (context.findRenderObject() as RenderBox).size.width;
+
   late double _maxWidth;
-  double get maxWidth => _maxWidth;
+
   late bool _isRTL = false;
   late final bool enableSlide;
   late final AnimationController _animController;
   SlideDragGestureRecognizer? _slideDragGestureRecognizer;
+
   static bool slideDismissReplyPage = Pref.slideDismissReplyPage;
 
-  bool isDxAllowed(double dx) {
+  bool isTabBarDxAllowed(double dx) {
+    _maxWidth = width;
     return enableSlide
         ? dx > CommonSlideMixin.offset &&
-              dx < maxWidth - CommonSlideMixin.offset
+              dx < _maxWidth - CommonSlideMixin.offset
         : true;
   }
 
+  bool _isSlideDxAllowed(double dx) {
+    _maxWidth = width;
+    final isLTR = dx <= offset;
+    final isRTL = dx >= _maxWidth - offset;
+    if (isLTR || isRTL) {
+      _isRTL = isRTL;
+      return true;
+    }
+    return false;
+  }
+
   TabBarDragGestureRecognizer horizontalDragGestureRecognizer() {
-    return TabBarDragGestureRecognizer(isDxAllowed: isDxAllowed);
+    return TabBarDragGestureRecognizer(isDxAllowed: isTabBarDxAllowed);
   }
 
   late ThemeData theme;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    theme = Theme.of(context);
-  }
 
   @override
   void initState() {
@@ -54,23 +64,19 @@ mixin CommonSlideMixin<T extends CommonSlidePage> on State<T>, TickerProvider {
         reverseDuration: const Duration(milliseconds: 250),
       );
       _slideDragGestureRecognizer =
-          SlideDragGestureRecognizer(
-              isDxAllowed: (double dx) {
-                final isLTR = dx <= offset;
-                final isRTL = dx >= _maxWidth - offset;
-                if (isLTR || isRTL) {
-                  _isRTL = isRTL;
-                  return true;
-                }
-                return false;
-              },
-            )
+          SlideDragGestureRecognizer(isDxAllowed: _isSlideDxAllowed)
             ..onStart = _onDragStart
             ..onUpdate = _onDragUpdate
             ..onEnd = _onDragEnd
             // [PATCH BUG-05] onCancel 只复位，不再走 onDragEnd 的退页判断
             ..onCancel = _onDragCancel;
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    theme = Theme.of(context);
   }
 
   @override
